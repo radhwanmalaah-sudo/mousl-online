@@ -45,6 +45,7 @@
     document.addEventListener('keydown', function (e) { if (!ov.hidden && e.key === 'Escape') close(); });
     q.onclick = open;
     if (!seen) setTimeout(open, 400);
+    return { set: function (sl) { if (sl && sl.length) { S = sl; i = 0; if (!ov.hidden) draw(); } } };
   }
   window.MIntro = { mount: mount };
 })();
