@@ -378,7 +378,22 @@ function installApp(msgEl) {
   var st = false; try { st = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) {}
   var box = document.getElementById('inst-box'), btn = document.getElementById('btn-install');
   if (!st && box) box.hidden = false;
-  if (btn) btn.addEventListener('click', function () { installApp(document.getElementById('inst-msg')); });
+  if (btn) btn.addEventListener('click', function () {
+    var m = document.getElementById('inst-msg'); m.textContent = '...';
+    if (deferredInstall) {
+      var dp = deferredInstall; deferredInstall = null; dp.prompt();
+      if (dp.userChoice) dp.userChoice.then(function (c) { m.textContent = c && c.outcome === 'accepted' ? 'تم التثبيت ✅' : 'انلغى التثبيت. دوس الزر ثانية إذا تريد.'; });
+      return;
+    }
+    var chk = function (u) { return fetch(u, { cache: 'no-store' }).then(function (r) { return r.ok; }, function () { return false; }); };
+    Promise.all([chk('manifest-panel.json'), chk('icon-panel-192.png'), chk('icon-panel-512.png')]).then(function (r) {
+      var miss = [];
+      if (!r[0]) miss.push('manifest-panel.json'); if (!r[1]) miss.push('icon-panel-192.png'); if (!r[2]) miss.push('icon-panel-512.png');
+      m.textContent = miss.length
+        ? 'ناقص على GitHub: ' + miss.join(' ، ') + '. ارفعه وحدّث الصفحة.'
+        : 'كروم ما عرض نافذة التثبيت. افتح قائمة كروم (⋮) واختر "تثبيت التطبيق". إذا ما كانت موجودة، احذف اختصار اللوحة القديم من الشاشة وحدّث الصفحة وجرّب.';
+    });
+  });
   window.addEventListener('appinstalled', function () { if (box) box.hidden = true; });
 })();
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }
