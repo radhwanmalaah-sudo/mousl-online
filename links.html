@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="مصلاوي">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>مصلاوي اون لاين — الروابط</title>
+<title>مصلاوي اون لاين</title>
 <link rel="manifest" href="manifest-links.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -70,6 +70,11 @@ h2 {
 .btn-install:active { opacity: 0.9; }
 .btn-install[hidden] { display: none; }
 .inst-msg { margin: 8px 0 0; font-size: 12px; color: var(--ink-2); min-height: 1.2em; }
+.acts { display: flex; gap: 8px; margin-top: 12px; }
+.acts a { flex: 1; text-align: center; text-decoration: none; border-radius: 12px; padding: 10px 8px; font-weight: 600; font-size: 14px; border: 1px solid var(--line); color: var(--ink); background: var(--surface-2); }
+.acts a.go { background: var(--tea); color: var(--tea-ink); border-color: var(--tea); }
+.logins { display: flex; flex-wrap: wrap; gap: 8px; }
+.logins a { flex: 1 1 auto; text-align: center; text-decoration: none; font-size: 13px; color: var(--ink-2); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; background: var(--surface); }
 .note { color: var(--ink-2); font-size: 12px; text-align: center; margin-top: 24px; }
 code {
   direction: ltr; unicode-bidi: isolate; font-size: 11px; background: var(--surface-2);
@@ -80,7 +85,7 @@ code {
 <body>
 <div class="app">
   <div class="brand">مصلاوي اون لاين</div>
-  <p class="sub">اختر الصفحة اللي تريدها</p>
+  <p class="sub">كل شي تحتاجه لشغلك بمكان واحد</p>
 
   <div class="install-box" id="install-box">
     <p>ثبّت التطبيق على شاشة الموبايل لفتح أسرع</p>
@@ -91,38 +96,45 @@ code {
   <h2>للزبائن</h2>
   <a class="card main" href="./">
     <div class="t">تطبيق الزبون</div>
-    <div class="d">طلب من البائعين، مشاهدة الإعلانات، وتتبع الطلب</div>
-    <span class="who">الزبون</span>
-  </a>
-  <a class="card" href="./venue.html">
-    <div class="t">قائمة الصالة</div>
-    <div class="d">طلب من طاولة — يحتاج الرابط الكامل اللي تعطيك إياه الصالة</div>
-    <span class="who">زبون الصالة</span>
+    <div class="d">اطلب من البائعين، شوف الإعلانات بمنطقتك، وتابع طلبك</div>
+    <span class="who">للزبون</span>
   </a>
 
-  <h2>للبائعين والمحلات</h2>
-  <a class="card" href="./seller.html">
-    <div class="t">تطبيق البائع</div>
-    <div class="d">استقبال طلبات التوصيل، القائمة، والمتاح / مشغول — بكود الدخول</div>
-    <span class="who">بائع</span>
-  </a>
-  <a class="card" href="./shop.html">
-    <div class="t">إدارة المحل أو الصالة</div>
-    <div class="d">إضافة منتجات، طاولات، واستقبال الطلبات — بكود الدخول</div>
-    <span class="who">صاحب محل / صالة</span>
-  </a>
+  <h2>عندك صالة أو محل أو مكتب؟</h2>
+  <div class="card">
+    <div class="t">صالة / كافتيريا</div>
+    <div class="d">الزبون يمسح QR الطاولة ويطلب، وتوصلك الطلبات والنداءات على جوالك</div>
+    <div class="acts"><a class="go" href="./join.html?t=venue">اطلب انضمام</a></div>
+  </div>
+  <div class="card">
+    <div class="t">محل بيع</div>
+    <div class="d">صفحة لمحلك بمنتجاتك وأسعارك، وتستقبل الطلبات مباشرة</div>
+    <div class="acts"><a class="go" href="./join.html?t=sales">اطلب انضمام</a></div>
+  </div>
+  <div class="card">
+    <div class="t">مكتب / خدمات</div>
+    <div class="d">صفحة تعريفية بخدماتك تظهر لزبائن منطقتك</div>
+    <div class="acts"><a class="go" href="./join.html?t=services">اطلب انضمام</a></div>
+  </div>
 
-  <a class="card" href="./debts.html">
+  <h2>أدوات جاهزة</h2>
+  <div class="card">
     <div class="t">دفتر ديوني</div>
-    <div class="d">تسجيل ديون الزبائن وتسديداتها — بكود الدخول</div>
-    <span class="who">صاحب محل</span>
-  </a>
+    <div class="d">سجّل ديون زبائنك وتسديداتها، وذكّرهم بواتساب، وصدّر Excel</div>
+    <div class="acts"><a class="go" href="./join.html?t=debts">اطلب انضمام</a></div>
+  </div>
+  <div class="card">
+    <div class="t">سجل درجات الطلاب</div>
+    <div class="d">درجات طلابك وبطاقات النتائج. مجاني لحد 10 طلاب</div>
+    <div class="acts"><a class="go" href="./join.html?t=grades">اطلب انضمام</a><a href="./grades.html">جرّب مجاناً</a></div>
+  </div>
 
-  <a class="card" href="./join.html">
-    <div class="t">طلب انضمام</div>
-    <div class="d">عندك صالة أو محل أو مكتب؟ قدّم طلبك وتحصل على كود الدخول بعد الموافقة</div>
-    <span class="who">أصحاب الصالات والمحلات</span>
-  </a>
+  <h2>دخول المشتركين</h2>
+  <div class="logins">
+    <a href="./seller.html">دخول البائع</a>
+    <a href="./shop.html">إدارة المحل / الصالة</a>
+    <a href="./debts.html">دفتر الديون</a>
+  </div>
 
   <p class="note">مصلاوي اون لاين · الموصل</p>
 </div>

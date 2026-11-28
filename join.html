@@ -139,6 +139,7 @@ ensureAuth().then(function () {
   watchMine();
 }, function () { $('err').textContent = 'تعذر الاتصال. تأكد من الإنترنت.'; });
 setKind('venue');
+try { var _t = new URLSearchParams(location.search).get('t'); if (_t && /^(venue|sales|services|debts|grades)$/.test(_t)) setKind(_t); } catch (e) {}
 </script>
 <script src="intro.js"></script>
 <script>
@@ -172,6 +173,7 @@ try { intro = MIntro.mount({ key: 'join', accent: '#A6311A', last: 'قدّم ط�
   { art: 'bell', t: 'تدير كل شي من جوالك', p: 'تضيف منتجاتك وأسعارك، وتستقبل الطلبات، وتنهي الحساب. وإذا عندك دفتر ديوني تسجل ديون زبائنك.' },
   { art: 'form', t: 'شلون تبدأ؟', p: 'اختر نوع صفحتك وعبّي الطلب. بعد موافقة صاحب التطبيق يطلع لك كود الدخول بنفس هذي الصفحة.' }
 ] }); } catch (e) {}
+try { var _t2 = new URLSearchParams(location.search).get('t'); if (intro && KS[_t2]) intro.set(KS[_t2]); } catch (e) {}
 document.getElementById('types').addEventListener('click', function (e) {
   var b = e.target.closest('button[data-k]');
   if (b && intro && KS[b.dataset.k]) intro.set(KS[b.dataset.k]);
