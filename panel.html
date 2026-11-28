@@ -159,6 +159,10 @@ textarea.in { resize: vertical; min-height: 64px; }
     <div class="me" id="who">لوحة صاحب التطبيق</div>
   </header>
   <div class="fberr" id="fberr" hidden role="alert"></div>
+  <div id="inst-box" style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px;text-align:center" hidden>
+    <button type="button" class="btn" id="btn-install" style="width:100%">📲 تثبيت لوحة التحكم على الشاشة الرئيسية</button>
+    <p class="note" id="inst-msg" style="margin:6px 0 0"></p>
+  </div>
 
   <section id="plogin" style="display:grid;gap:12px;margin-top:24px;text-align:center">
     <h2 style="font-family:var(--font-display);font-weight:400;font-size:28px;margin:0">لوحة صاحب التطبيق</h2>
@@ -370,6 +374,13 @@ function installApp(msgEl) {
   var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (msgEl) msgEl.textContent = ios ? 'من زر المشاركة بسفاري اختار "إضافة إلى الشاشة الرئيسية".' : 'من قائمة كروم (⋮ فوق) اختار "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".';
 }
+(function () {
+  var st = false; try { st = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) {}
+  var box = document.getElementById('inst-box'), btn = document.getElementById('btn-install');
+  if (!st && box) box.hidden = false;
+  if (btn) btn.addEventListener('click', function () { installApp(document.getElementById('inst-msg')); });
+  window.addEventListener('appinstalled', function () { if (box) box.hidden = true; });
+})();
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }
 
 document.documentElement.dir = 'rtl';
