@@ -46,11 +46,12 @@ a.btn { display: block; text-align: center; text-decoration: none; }
         <button type="button" data-k="sales" aria-pressed="false">محل بيع<small>منتجات وطلبات</small></button>
         <button type="button" data-k="services" aria-pressed="false">مكتب / خدمات<small>إعلان وتواصل</small></button>
         <button type="button" data-k="debts" aria-pressed="false">دفتر ديوني<small>تسجيل ديون الزبائن</small></button>
+        <button type="button" data-k="grades" aria-pressed="false">سجل درجات الطلاب<small>درجات وبطاقات النتائج</small></button>
       </div>
     </div>
     <div><label for="name">اسم المحل / الجهة</label><input class="in" id="name" maxlength="30" autocomplete="off" placeholder="مثال: كافتيريا النور"></div>
     <div><label for="phone">رقم جوالك</label><input class="in" id="phone" type="tel" inputmode="tel" maxlength="14" autocomplete="off" placeholder="07701234567"></div>
-    <div><label for="zone">المنطقة</label><select class="in" id="zone"></select></div>
+    <div id="zw"><label for="zone">المنطقة</label><select class="in" id="zone"></select></div>
     <div id="znw" hidden><label for="znew">اكتب اسم منطقتك</label><input class="in" id="znew" maxlength="40" autocomplete="off" placeholder="مثال: حي الزهور"><p class="note">راح نضيف منطقتك بعد موافقة صاحب التطبيق.</p></div>
     <div id="tw"><label for="tables">عدد الطاولات</label><input class="in" id="tables" type="number" inputmode="numeric" min="1" max="200" value="10"></div>
     <p class="err" id="err" role="alert"></p>
@@ -69,7 +70,7 @@ a.btn { display: block; text-align: center; text-decoration: none; }
 <script>
 var ZONES = [], DRINKS = [], kind = 'venue', myUid = null, db = null, auth = null, unsub = null;
 var SITE = location.href.replace(/[^\/]*$/, '');
-var NAMES = { venue: 'صالة / كافتيريا', sales: 'محل بيع', services: 'مكتب / خدمات', debts: 'دفتر ديوني' };
+var NAMES = { venue: 'صالة / كافتيريا', sales: 'محل بيع', services: 'مكتب / خدمات', debts: 'دفتر ديوني', grades: 'سجل درجات الطلاب' };
 try { firebase.initializeApp(FBCONFIG); auth = firebase.auth(); db = firebase.firestore(); try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) {} } catch (e) { $('err').textContent = 'تعذر تحميل Firebase. تأكد من الإنترنت.'; }
 function ensureAuth() {
   return new Promise(function (res, rej) {
@@ -87,6 +88,8 @@ function setKind(k) {
   kind = k;
   Array.prototype.forEach.call(document.querySelectorAll('#types button'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.k === k)); });
   $('tw').hidden = k !== 'venue';
+  $('zw').hidden = k === 'grades';
+  $('znw').hidden = k === 'grades' || $('zone').value !== '__new';
 }
 $('zone').addEventListener('change', function () { $('znw').hidden = $('zone').value !== '__new'; });
 $('types').addEventListener('click', function (e) { var b = e.target.closest('button[data-k]'); if (b) setKind(b.dataset.k); });
@@ -105,8 +108,8 @@ function watchMine() {
     var nm = NAMES[d.kind] || '';
     if (d.status === 'pending') show('<h2 style="margin:0">طلبك وصل ✅</h2><p class="note">' + esc(d.name) + ' — ' + esc(nm) + '</p><p>ننتظر موافقة صاحب التطبيق. افتح هالصفحة بعدين من نفس الجهاز، وإذا انوافق عليك يظهر كودك هنا. وممكن يتواصل وياك على رقمك.</p>');
     else if (d.status === 'approved' && d.code) {
-      var link = SITE + (d.kind === 'debts' ? 'debts.html' : 'shop.html') + '?c=' + encodeURIComponent(d.code);
-      show('<div class="ok"><b>تمت الموافقة 🎉</b> — ' + esc(d.name) + '</div><div><label>كود الدخول</label><div class="code">' + esc(d.code) + '</div></div><a class="btn" href="' + esc(link) + '">افتح صفحتك</a><p class="note">احفظ الكود. الرابط: ' + esc(link) + '</p>');
+      var link = SITE + (d.kind === 'grades' ? 'grades.html' : d.kind === 'debts' ? 'debts.html?c=' : 'shop.html?c=') + (d.kind === 'grades' ? '' : encodeURIComponent(d.code));
+      show('<div class="ok"><b>تمت الموافقة 🎉</b> — ' + esc(d.name) + '</div><div><label>' + (d.kind === 'grades' ? 'كود التفعيل (أدخله داخل سجل الدرجات)' : 'كود الدخول') + '</label><div class="code">' + esc(d.code) + '</div></div><a class="btn" href="' + esc(link) + '">افتح صفحتك</a><p class="note">احفظ الكود. الرابط: ' + esc(link) + '</p>');
     } else if (d.status === 'rejected') { show(''); $('err').textContent = 'الطلب السابق انرفض. تقدر تعدّل بياناتك وترسله من جديد.'; $('name').value = d.name || ''; $('phone').value = d.phone || ''; if (d.zoneNew) { $('zone').value = '__new'; $('znew').value = d.zoneNew; $('znw').hidden = false; } }
     else show('');
   }, function () { show(''); });
@@ -116,13 +119,13 @@ $('form').addEventListener('submit', function (e) {
   var name = $('name').value.trim(), phone = normPhone($('phone').value), tables = parseInt($('tables').value, 10), zone = $('zone').value, zn = $('znew').value.trim().replace(/\s+/g, ' '), err = '';
   if (!name) err = 'اكتب اسم المحل أو الجهة.';
   else if (!phone) err = 'رقم الجوال لازم يكون أرقام فقط، مثال 07701234567.';
-  else if (!zone) err = 'اختر المنطقة.';
-  else if (zone === '__new' && zn.length < 2) err = 'اكتب اسم منطقتك.';
+  else if (kind !== 'grades' && !zone) err = 'اختر المنطقة.';
+  else if (kind !== 'grades' && zone === '__new' && zn.length < 2) err = 'اكتب اسم منطقتك.';
   else if (kind === 'venue' && !(tables >= 1 && tables <= 200)) err = 'عدد الطاولات من 1 إلى 200.';
   $('err').textContent = err; if (err) return;
-  var doc = { uid: myUid, name: name, phone: phone, zone: zone === '__new' ? '' : zone, drinks: [], kind: kind, status: 'pending', createdAt: Date.now() };
+  var doc = { uid: myUid, name: name, phone: phone, zone: (kind === 'grades' || zone === '__new') ? '' : zone, drinks: [], kind: kind, status: 'pending', createdAt: Date.now() };
   if (kind === 'venue') doc.tables = tables;
-  if (zone === '__new') doc.zoneNew = zn;
+  if (kind !== 'grades' && zone === '__new') doc.zoneNew = zn;
   $('send').disabled = true;
   ensureAuth().then(function () {
     doc.uid = myUid;

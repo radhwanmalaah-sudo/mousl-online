@@ -727,9 +727,16 @@ function approveAdReq(r) {
     showTab('ads'); renderAll(); window.scrollTo(0, 0);
   }, fail);
 }
+function approveGradesReq(r) {
+  var code = genCode(), now = Date.now(), batch = db.batch();
+  batch.set(db.collection('gradeLic').doc(code), { name: r.name, limit: 100, uid: '', active: true, expires: 0, createdAt: now, claimedAt: 0, lastSeen: 0, students: 0, school: '' });
+  batch.update(db.collection('joinRequests').doc(r.id), { status: 'approved', code: code, approvedAt: now });
+  batch.commit().then(function () { glInvite = code; showTab('grades'); renderAll(); window.scrollTo(0, 0); }, fail);
+}
 function approveReq(id) {
   var r = reqs.filter(function (x) { return x.id === id; })[0];
   if (!r) return;
+  if (r.kind === 'grades') { approveGradesReq(r); return; }
   if (r.kind) { approveAdReq(r); return; }
   createSeller(r.name, r.phone, r.zone, r.drinks || [], function (batch, code) {
     batch.update(db.collection('joinRequests').doc(id), { status: 'approved', code: code, approvedAt: Date.now() });
@@ -765,14 +772,14 @@ function renderSellers() {
         : '<button class="btn-line" data-act="sask" data-id="' + x.id + '">احذف</button>') + '</div></div>';
   }).join('');
 }
-var REQKIND = { venue: 'صالة / كافتيريا', sales: 'محل بيع', services: 'مكتب / خدمات', debts: 'دفتر ديوني' };
+var REQKIND = { venue: 'صالة / كافتيريا', sales: 'محل بيع', services: 'مكتب / خدمات', debts: 'دفتر ديوني', grades: 'سجل درجات الطلاب' };
 function renderReq() {
   $('bd').hidden = !reqs.length;
   $('bd').textContent = ar(reqs.length);
   if (!reqs.length) { $('rlist').innerHTML = '<div class="empty"><strong>ماكو طلبات</strong><p>طلبات الانضمام الجديدة تطلع هنا.</p></div>'; return; }
   $('rlist').innerHTML = reqs.map(function (r) {
     return '<div class="card"><div class="row"><div class="shop">' + esc(r.name) + '</div><span class="pill busy">ينتظر موافقتك</span></div>' +
-      '<div class="meta"><span>' + (r.zoneNew ? 'منطقة جديدة: ' + esc(r.zoneNew) : esc(zoneName(r.zone))) + '</span><span class="ltr">' + esc(r.phone) + '</span></div>' +
+      '<div class="meta"><span>' + (r.kind === 'grades' ? 'سجل الدرجات' : r.zoneNew ? 'منطقة جديدة: ' + esc(r.zoneNew) : esc(zoneName(r.zone))) + '</span><span class="ltr">' + esc(r.phone) + '</span></div>' +
       (r.zoneNew ? '<div class="f"><label>المنطقة عند الموافقة</label><select class="in" data-zsel="' + esc(r.id) + '"><option value="__add">أضف «' + esc(r.zoneNew) + '» كمنطقة جديدة</option>' + ZONES.map(function (z) { return '<option value="' + esc(z.id) + '">ادمجها بـ ' + esc(z.name) + '</option>'; }).join('') + '</select></div>' : '') +
       (r.kind ? '<div class="chips"><span>' + esc(REQKIND[r.kind] || r.kind) + '</span>' + (r.kind === 'venue' && r.tables ? '<span>' + ar(r.tables) + ' طاولة</span>' : '') + '</div>' : '<div class="chips">' + (r.drinks || []).map(function (d) { return '<span>' + esc(drinkName(d)) + '</span>'; }).join('') + '</div>') +
       '<div class="btns"><button class="btn-ok" data-act="approve" data-id="' + r.id + '">وافق وأعطه كود</button>' +
