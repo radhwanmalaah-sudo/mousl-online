@@ -1,0 +1,17 @@
+{
+ "id": "./panel.html",
+ "name": "لوحة تحكم مصلاوي اون لاين",
+ "short_name": "لوحة التحكم",
+ "start_url": "./panel.html",
+ "scope": "./panel.html",
+ "display": "standalone",
+ "lang": "ar",
+ "dir": "rtl",
+ "background_color": "#EEF1EE",
+ "theme_color": "#1B2A4A",
+ "icons": [
+  { "src": "icon-panel-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+  { "src": "icon-panel-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+  { "src": "icon-panel-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+ ]
+}
