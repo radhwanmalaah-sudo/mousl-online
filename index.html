@@ -675,16 +675,16 @@ function shareAd(id) {
   }
 }
 function sharePage() {
-  var url = location.origin + location.pathname;
+  var url = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'links.html';
   var title = 'مصلاوي اون لاين';
-  var text = 'شوف الإعلانات والخدمات في مصلاوي اون لاين';
+  var text = 'مصلاوي اون لاين: اطلب من البائعين، وانضم بمحلك أو صالتك أو مكتبك';
   if (navigator.share) {
     navigator.share({ title: title, text: text, url: url }).catch(function () {});
     return;
   }
   try {
     navigator.clipboard.writeText(url).then(function () {
-      alert('تم نسخ رابط الصفحة. الصقه بأي تطبيق.');
+      alert('تم نسخ الرابط ✅ الصقه بأي تطبيق.');
     }).catch(function () { prompt('انسخ رابط الصفحة:', url); });
   } catch (e) {
     prompt('انسخ رابط الصفحة:', url);
