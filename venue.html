@@ -219,6 +219,7 @@ h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 18px 0 8px;
 <script src="push.js"></script>
 <script src="firebase-config.js"></script>
 <script src="helpers.js"></script>
+<script>var THEME_KEY = 'chaychi-theme', APPCFG = {}; try { applyTheme(localStorage.getItem(THEME_KEY)); } catch (e) {}</script>
 <script>
 var auth, db, fbOK = false;
 try {
@@ -409,7 +410,7 @@ function showMenu() {
 
 function loadVenue(id) {
   if (!/^[A-Za-z0-9]{6,40}$/.test(id || '')) { $('vsub').textContent = 'الرابط غير صحيح.'; return; }
-  ensureAuth().then(function (u) {
+  ensureAuth().then(function (u) { try { if (!window.__cfgw) { window.__cfgw = 1; watchConfig(); } } catch (e) {}
     myUid = u.uid;
     return db.collection('ads').doc(id).get();
   }).then(function (doc) {

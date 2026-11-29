@@ -67,6 +67,7 @@ a.btn { display: block; text-align: center; text-decoration: none; }
 <script src="push.js"></script>
 <script src="firebase-config.js"></script>
 <script src="helpers.js"></script>
+<script>var THEME_KEY = 'chaychi-theme', APPCFG = {}; try { applyTheme(localStorage.getItem(THEME_KEY)); } catch (e) {}</script>
 <script>
 var ZONES = [], DRINKS = [], kind = 'venue', myUid = null, db = null, auth = null, unsub = null;
 var SITE = location.href.replace(/[^\/]*$/, '');
@@ -138,6 +139,7 @@ $('form').addEventListener('submit', function (e) {
 });
 fillZones();
 ensureAuth().then(function () {
+  try { if (!window.__cfgw) { window.__cfgw = 1; watchConfig(); } } catch (e) {}
   watchZones(function () { fillZones(); });
   watchMine();
 }, function () { $('err').textContent = 'تعذر الاتصال. تأكد من الإنترنت.'; });

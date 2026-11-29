@@ -203,6 +203,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="helpers.js"></script>
+<script>var THEME_KEY = 'chaychi-theme', APPCFG = {}; try { applyTheme(localStorage.getItem(THEME_KEY)); } catch (e) {}</script>
 <script>
 var auth, db, fbOK = false;
 try {
@@ -635,7 +636,7 @@ function loginWith(code) {
   var c = normCode(code);
   if (c.length !== 8) { $('lerr').textContent = 'اكتب الكود كامل، ثمان خانات.'; return; }
   $('lerr').textContent = '';
-  ensureAuth().then(function (u) {
+  ensureAuth().then(function (u) { try { if (!window.__cfgw) { window.__cfgw = 1; watchConfig(); } } catch (e) {}
     return db.collection('adCodes').doc(c).get().then(function (snap) {
       if (!snap.exists) { $('lerr').textContent = 'الكود غير صحيح.'; return null; }
       var aid = snap.data().aid;
