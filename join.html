@@ -100,6 +100,7 @@ function fillZones() {
   $('znw').hidden = $('zone').value !== '__new';
 }
 function show(html) { $('wait').innerHTML = html; $('wait').hidden = !html; $('form').hidden = !!html; }
+var forceForm = false;
 function watchMine() {
   if (unsub) unsub();
   unsub = db.collection('joinRequests').doc(myUid).onSnapshot(function (s) {
@@ -107,13 +108,15 @@ function watchMine() {
     if (!d || !d.kind) { show(''); return; }
     var nm = NAMES[d.kind] || '';
     if (d.status === 'pending') show('<h2 style="margin:0">طلبك وصل ✅</h2><p class="note">' + esc(d.name) + ' — ' + esc(nm) + '</p><p>ننتظر موافقة صاحب التطبيق. افتح هالصفحة بعدين من نفس الجهاز، وإذا انوافق عليك يظهر كودك هنا. وممكن يتواصل وياك على رقمك.</p>');
+    else if (d.status === 'approved' && d.code && forceForm) { show(''); }
     else if (d.status === 'approved' && d.code) {
       var link = SITE + (d.kind === 'grades' ? 'grades.html' : d.kind === 'debts' ? 'debts.html?c=' : 'shop.html?c=') + (d.kind === 'grades' ? '' : encodeURIComponent(d.code));
-      show('<div class="ok"><b>تمت الموافقة 🎉</b> — ' + esc(d.name) + '</div><div><label>' + (d.kind === 'grades' ? 'كود التفعيل (أدخله داخل سجل الدرجات)' : 'كود الدخول') + '</label><div class="code">' + esc(d.code) + '</div></div><a class="btn" href="' + esc(link) + '">افتح صفحتك</a><p class="note">احفظ الكود. الرابط: ' + esc(link) + '</p>');
+      show('<div class="ok"><b>تمت الموافقة 🎉</b> — ' + esc(d.name) + '</div><div><label>' + (d.kind === 'grades' ? 'كود التفعيل (أدخله داخل سجل الدرجات)' : 'كود الدخول') + '</label><div class="code">' + esc(d.code) + '</div></div><a class="btn" href="' + esc(link) + '">افتح صفحتك</a><p class="note">احفظ الكود. الرابط: ' + esc(link) + '</p><button type="button" class="btn" id="newreq" style="width:100%;margin-top:6px;background:transparent;color:var(--ink);border:1px solid var(--line)">تقديم طلب جديد (نوع آخر)</button>');
     } else if (d.status === 'rejected') { show(''); $('err').textContent = 'الطلب السابق انرفض. تقدر تعدّل بياناتك وترسله من جديد.'; $('name').value = d.name || ''; $('phone').value = d.phone || ''; if (d.zoneNew) { $('zone').value = '__new'; $('znew').value = d.zoneNew; $('znw').hidden = false; } }
     else show('');
   }, function () { show(''); });
 }
+$('wait').addEventListener('click', function (e) { if (e.target && e.target.id === 'newreq') { forceForm = true; show(''); $('name').value = ''; window.scrollTo(0, 0); } });
 $('form').addEventListener('submit', function (e) {
   e.preventDefault();
   var name = $('name').value.trim(), phone = normPhone($('phone').value), tables = parseInt($('tables').value, 10), zone = $('zone').value, zn = $('znew').value.trim().replace(/\s+/g, ' '), err = '';
@@ -131,7 +134,7 @@ $('form').addEventListener('submit', function (e) {
     doc.uid = myUid;
     var ref = db.collection('joinRequests').doc(myUid);
     return ref.get().then(function (s) { return s.exists ? ref.update(doc) : ref.set(doc); });
-  }).then(function () { try { if (window.MPush) MPush.notify('join', myUid); } catch (x) {} watchMine(); }, function (x) { $('err').textContent = errText(x); }).then(function () { $('send').disabled = false; });
+  }).then(function () { forceForm = false; try { if (window.MPush) MPush.notify('join', myUid); } catch (x) {} watchMine(); }, function (x) { $('err').textContent = errText(x); }).then(function () { $('send').disabled = false; });
 });
 fillZones();
 ensureAuth().then(function () {
@@ -139,7 +142,6 @@ ensureAuth().then(function () {
   watchMine();
 }, function () { $('err').textContent = 'تعذر الاتصال. تأكد من الإنترنت.'; });
 setKind('venue');
-try { var _t = new URLSearchParams(location.search).get('t'); if (_t && /^(venue|sales|services|debts|grades)$/.test(_t)) setKind(_t); } catch (e) {}
 </script>
 <script src="intro.js"></script>
 <script>
@@ -173,7 +175,6 @@ try { intro = MIntro.mount({ key: 'join', accent: '#A6311A', last: 'قدّم ط�
   { art: 'bell', t: 'تدير كل شي من جوالك', p: 'تضيف منتجاتك وأسعارك، وتستقبل الطلبات، وتنهي الحساب. وإذا عندك دفتر ديوني تسجل ديون زبائنك.' },
   { art: 'form', t: 'شلون تبدأ؟', p: 'اختر نوع صفحتك وعبّي الطلب. بعد موافقة صاحب التطبيق يطلع لك كود الدخول بنفس هذي الصفحة.' }
 ] }); } catch (e) {}
-try { var _t2 = new URLSearchParams(location.search).get('t'); if (intro && KS[_t2]) intro.set(KS[_t2]); } catch (e) {}
 document.getElementById('types').addEventListener('click', function (e) {
   var b = e.target.closest('button[data-k]');
   if (b && intro && KS[b.dataset.k]) intro.set(KS[b.dataset.k]);
