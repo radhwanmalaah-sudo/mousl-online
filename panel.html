@@ -70,8 +70,8 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
 .stat span { display: block; color: var(--ink-2); font-size: 12px; line-height: 1.4; }
 .stat b { font-family: var(--font-display); font-weight: 400; font-size: 28px; line-height: 1.2; display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
-.cards { display: grid; gap: 10px; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 8px; }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .card.dim { opacity: 0.7; }
 .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .card .shop { font-family: var(--font-display); font-size: 22px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
@@ -187,6 +187,15 @@ textarea.in { resize: vertical; min-height: 64px; }
   <section class="stats" id="stats"></section>
 
   <h2>إعلاناتك</h2>
+  <div class="card" id="adbar" style="padding:10px;margin-bottom:10px">
+    <input class="in" id="adq" type="search" placeholder="ابحث: اسم المحل، كود، رقم، منطقة..." autocomplete="off">
+    <div style="display:flex;gap:6px;margin-top:8px">
+      <select class="in" id="adt" aria-label="النوع" style="flex:1"><option value="">كل الأنواع</option><option value="venue">صالة</option><option value="sales">مبيعات</option><option value="services">خدمات</option><option value="debts">دفتر ديوني</option></select>
+      <select class="in" id="ads_" aria-label="الحالة" style="flex:1"><option value="">كل الحالات</option><option value="ok">شغال</option><option value="busy">ما بدأ</option><option value="off">موقوف / منتهي</option></select>
+      <select class="in" id="adso" aria-label="الترتيب" style="flex:1"><option value="new">الأحدث</option><option value="name">بالاسم</option></select>
+    </div>
+    <div class="note" id="adcnt" style="margin:8px 0 0"></div>
+  </div>
   <div class="cards" id="list"></div>
 
   <h2>إعلان جديد</h2>
@@ -375,6 +384,10 @@ function installApp(msgEl) {
   if (msgEl) msgEl.textContent = ios ? 'من زر المشاركة بسفاري اختار "إضافة إلى الشاشة الرئيسية".' : 'من قائمة كروم (⋮ فوق) اختار "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".';
 }
 (function () {
+  var f = function () { adQ = $('adq').value; adT = $('adt').value; adS = $('ads_').value; adSort = $('adso').value; renderList(); };
+  ['adq', 'adt', 'ads_', 'adso'].forEach(function (i) { var e = $(i); if (e) e.addEventListener(i === 'adq' ? 'input' : 'change', f); });
+})();
+(function () {
   var st = false; try { st = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) {}
   var box = document.getElementById('inst-box'), btn = document.getElementById('btn-install');
   if (!st && box) box.hidden = false;
@@ -413,6 +426,7 @@ function adZones(a) {
 }
 
 var ads = [], sellers = [], privs = {}, reqs = [], unpaid = [], blocked = {}, lateGroups = {};
+var adOpen = {}, adQ = '', adT = '', adS = '', adSort = 'new';
 var confirmId = '', sconfirm = '', rconfirm = '', invite = null;
 var unsubs = [];
 var adPriv = {};
@@ -553,12 +567,25 @@ function renderList() {
   }
   var L0 = legacyAds();
   if (L0.length) invHtml = '<div class="invite" style="margin-bottom:14px;border-color:var(--tea)"><h3>تحذير أمني</h3><p class="note">' + ar(L0.length) + ' إعلان كوده مكشوف للزبائن. اضغط لتأمينه (يتولد كود جديد لكل واحد).</p><div class="btns"><button class="btn" data-act="secure">أمّن الإعلانات القديمة</button></div></div>' + invHtml;
-  $('list').innerHTML = invHtml + ads.map(function (a) {
+  var q = adQ.trim().toLowerCase();
+  var shown = ads.filter(function (a) {
+    var pt = a.pageType === 'services' ? 'services' : (a.pageType === 'venue' ? 'venue' : (a.pageType === 'debts' ? 'debts' : 'sales'));
+    if (adT && pt !== adT) return false;
+    if (adS && status(a).k !== adS) return false;
+    if (q && [a.shop, a.text, a.phone, a.ownerCode, adZones(a)].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+  if (adSort === 'name') shown = shown.slice().sort(function (x, y) { return String(x.shop || '').localeCompare(String(y.shop || ''), 'ar'); });
+  if ($('adcnt')) $('adcnt').textContent = 'عرض ' + ar(shown.length) + ' من ' + ar(ads.length) + ' إعلان';
+  $('list').innerHTML = invHtml + (shown.length ? '' : '<div class="empty"><strong>ماكو نتائج</strong><p>غيّر البحث أو الفلتر.</p></div>') + shown.map(function (a) {
     var st = status(a);
     var ptl = a.pageType === 'services' ? 'خدمات' : (a.pageType === 'venue' ? 'صالة' : (a.pageType === 'debts' ? 'دفتر ديوني' : 'مبيعات'));
-    return '<div class="card' + (st.k === 'off' ? ' dim' : '') + '"><div class="row"><div class="shop">' + esc(a.shop) + '</div><span class="pill ' + st.k + '">' + st.t + '</span></div>' +
+    var open = !!adOpen[a.id] || confirmId === a.id || (lastAdInvite && lastAdInvite.id === a.id);
+    var head = '<div class="row" data-act="adtoggle" data-id="' + a.id + '" style="cursor:pointer;gap:8px"><div class="shop" style="flex:1;min-width:0;' + (open ? 'overflow-wrap:anywhere' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap') + '">' + esc(a.shop) + '</div><span class="pill">' + ptl + '</span><span class="pill ' + st.k + '">' + st.t + '</span><span style="color:var(--ink-2)">' + (open ? '▲' : '▼') + '</span></div>';
+    if (!open) return '<div class="card' + (st.k === 'off' ? ' dim' : '') + '" style="padding-block:10px">' + head + '</div>';
+    return '<div class="card' + (st.k === 'off' ? ' dim' : '') + '">' + head +
       '<p class="txt">' + esc(a.text) + '</p>' +
-      '<div class="meta"><span class="pill">' + ptl + '</span><span>' + esc(adZones(a)) + '</span><span>' + dshow(a.start) + ' إلى ' + dshow(a.end) + '</span><span class="ltr">' + esc(a.phone) + '</span></div>' +
+      '<div class="meta"><span>' + esc(adZones(a)) + '</span><span>' + dshow(a.start) + ' إلى ' + dshow(a.end) + '</span><span class="ltr">' + esc(a.phone) + '</span></div>' +
       (a.ownerCode ? '<div class="meta"><span>كود المعلن: <b dir="ltr">' + esc(a.ownerCode) + '</b></span><span>' + ar((a.items || []).length) + ' عرض</span></div>' : '') +
       '<div class="nums"><div>ظهر<b>' + ar(a.views || 0) + '</b></div><div>ضغطوا<b>' + ar(a.clicks || 0) + '</b></div><div>نسبة الضغط<b>' + ctr(a) + '</b></div></div>' +
       '<div class="btns"><button class="btn-line" data-act="preview" data-id="' + a.id + '">معاينة</button><button class="btn-line" data-act="editad" data-id="' + a.id + '">عدّل</button>' +
@@ -830,6 +857,7 @@ document.addEventListener('click', function (e) {
   var t = e.target.closest('[data-act]');
   if (!t) return;
   var a = t.dataset.act, id = t.dataset.id;
+  if (a === 'adtoggle') { adOpen[id] = !adOpen[id]; renderList(); return; }
   if (a === 'toggle') { var ad = ads.filter(function (x) { return x.id === id; })[0]; if (ad) db.collection('ads').doc(id).update({ active: ad.active === false }).catch(fail); confirmId = ''; }
   else if (a === 'ask') confirmId = id;
   else if (a === 'cancel') confirmId = '';
