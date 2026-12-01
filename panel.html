@@ -172,6 +172,7 @@ textarea.in { resize: vertical; min-height: 64px; }
   </section>
   <div id="papp" hidden>
   <div id="push-slot"></div>
+  <div class="mpush" style="margin:0 0 8px"><button type="button" id="psnd" style="font:inherit;font-size:14px;font-weight:600;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer"></button></div>
 
   <nav class="ptabs" aria-label="الأقسام">
     <button data-act="tab" data-tab="ads" aria-pressed="true">الإعلانات</button>
@@ -325,6 +326,7 @@ textarea.in { resize: vertical; min-height: 64px; }
 </div>
 <script src="firebase-config.js"></script>
 <script src="helpers.js"></script>
+<script src="msound.js"></script>
 <script>
 var ZONES_DEFAULT = []; /* ما نثبت مناطق افتراضية — تضيفها من اللوحة */
 var ZONES = [];
@@ -807,6 +809,7 @@ function approveAdReq(r) {
   batch.set(db.collection('adCodes').doc(code), { aid: aref.id });
   batch.update(db.collection('joinRequests').doc(r.id), { status: 'approved', code: code, approvedAt: now, aid: aref.id });
   batch.commit().then(function () {
+    notifyApproved(r.id);
     adPriv[aref.id] = { code: code };
     lastAdInvite = { id: aref.id, shop: r.name, ownerCode: code, pageType: pt };
     showTab('ads'); renderAll(); window.scrollTo(0, 0);
@@ -816,8 +819,16 @@ function approveGradesReq(r) {
   var code = genCode(), now = Date.now(), batch = db.batch();
   batch.set(db.collection('gradeLic').doc(code), { name: r.name, limit: 100, devices: 1, uid: '', uid2: '', active: true, expires: 0, createdAt: now, claimedAt: 0, claimedAt2: 0, lastSeen: 0, students: 0, school: '' });
   batch.update(db.collection('joinRequests').doc(r.id), { status: 'approved', code: code, approvedAt: now });
-  batch.commit().then(function () { glInvite = code; showTab('grades'); renderAll(); window.scrollTo(0, 0); }, fail);
+  batch.commit().then(function () { notifyApproved(r.id); glInvite = code; showTab('grades'); renderAll(); window.scrollTo(0, 0); }, fail);
 }
+var seenReq = {}, reqFirst = true;
+function reqBanner(list) {
+  var b = document.getElementById('reqban');
+  if (!b) { b = document.createElement('div'); b.id = 'reqban'; b.setAttribute('role', 'status'); b.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:50;background:var(--tea,#A6311A);color:var(--tea-ink,#fff);padding:10px 18px;border-radius:14px;font-weight:700;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:92vw;cursor:pointer'; b.onclick = function () { b.hidden = true; showTab('req'); }; document.body.appendChild(b); }
+  b.textContent = '👤 طلب انضمام جديد: ' + list.map(function (x) { return x.name; }).join('، ').slice(0, 60); b.hidden = false;
+  clearTimeout(reqBanner._t); reqBanner._t = setTimeout(function () { b.hidden = true; }, 8000);
+}
+function notifyApproved(id) { try { if (window.MPush) MPush.notify('approved', id); } catch (e) {} }
 function approveReq(id) {
   var r = reqs.filter(function (x) { return x.id === id; })[0];
   if (!r) return;
@@ -825,7 +836,7 @@ function approveReq(id) {
   if (r.kind) { approveAdReq(r); return; }
   createSeller(r.name, r.phone, r.zone, r.drinks || [], function (batch, code) {
     batch.update(db.collection('joinRequests').doc(id), { status: 'approved', code: code, approvedAt: Date.now() });
-  }).then(function (x) { invite = x; showTab('sellers'); renderAll(); }, fail);
+  }).then(function (x) { notifyApproved(id); invite = x; showTab('sellers'); renderAll(); }, fail);
 }
 function deleteSeller(id) {
   var p = privs[id], batch = db.batch();
@@ -1085,9 +1096,15 @@ function listenAll() {
   unsubs.push(db.collection('gradeLic').orderBy('createdAt', 'desc').onSnapshot(function (s) { glics = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); renderGrades(); }, bad));
   unsubs.push(db.collection('sellers').onSnapshot(function (s) { sellers = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); renderAll(); }, bad));
   unsubs.push(db.collection('sellerPrivate').onSnapshot(function (s) { privs = {}; s.docs.forEach(function (d) { privs[d.id] = d.data(); }); renderAll(); }, bad));
-  unsubs.push(db.collection('joinRequests').where('status', '==', 'pending').onSnapshot(function (s) { reqs = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }); renderAll(); }, bad));
+  unsubs.push(db.collection('joinRequests').where('status', '==', 'pending').onSnapshot(function (s) { reqs = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+    var fresh = reqs.filter(function (x) { return !seenReq[x.id]; }); reqs.forEach(function (x) { seenReq[x.id] = 1; });
+    if (reqFirst) reqFirst = false; else if (fresh.length) { try { if (window.MSound) MSound.play('new'); } catch (e) {} reqBanner(fresh); }
+    renderAll(); }, bad));
 }
+function drawPsnd() { var b = document.getElementById('psnd'); if (b && window.MSound) b.textContent = MSound.on() ? '🔔 صوت اللوحة: شغّال' : '🔕 صوت اللوحة: مطفي'; }
+(function () { var b = document.getElementById('psnd'); if (b) b.addEventListener('click', function () { if (window.MSound) { MSound.toggle(); drawPsnd(); } }); })();
 function showApp(user) {
+  drawPsnd();
   $('plogin').hidden = true; $('papp').hidden = false;
   $('who').textContent = user.email || 'صاحب التطبيق';
   showErr('');

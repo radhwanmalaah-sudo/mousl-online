@@ -219,6 +219,7 @@ h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 18px 0 8px;
 <script src="push.js"></script>
 <script src="firebase-config.js"></script>
 <script src="helpers.js"></script>
+<script src="msound.js"></script>
 <script>var THEME_KEY = 'chaychi-theme', APPCFG = {}; try { applyTheme(localStorage.getItem(THEME_KEY)); } catch (e) {}</script>
 <script>
 var auth, db, fbOK = false;
@@ -457,7 +458,7 @@ function startTrack() {
       .sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
     myOrders.forEach(function (o) {
       var sg = stageOf(o.status);
-      if (lastStages[o.id] != null && sg === 2 && lastStages[o.id] !== 2) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {} }
+      if (lastStages[o.id] != null && sg === 2 && lastStages[o.id] !== 2) { try { if (window.MSound) MSound.play('done'); else if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {} }
       lastStages[o.id] = sg;
     });
     renderTrack();

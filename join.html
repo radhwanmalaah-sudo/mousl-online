@@ -59,6 +59,7 @@ a.btn { display: block; text-align: center; text-decoration: none; }
   </form>
 
   <div class="card" id="wait" hidden></div>
+  <div id="push-slot"></div>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -142,6 +143,7 @@ ensureAuth().then(function () {
   try { if (!window.__cfgw) { window.__cfgw = 1; watchConfig(); } } catch (e) {}
   watchZones(function () { fillZones(); });
   watchMine();
+  try { if (window.MPush) MPush.mount({ slot: 'push-slot', label: '🔔 نبّهني لما تنوافق على طلبي' }); } catch (e) {}
 }, function () { $('err').textContent = 'تعذر الاتصال. تأكد من الإنترنت.'; });
 setKind('venue');
 </script>
