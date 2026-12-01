@@ -283,7 +283,7 @@ function load() {
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(function () {
-    try { var js = JSON.stringify(db); localStorage.setItem(KEY, js); showSaved(); idbPut(js); }
+    try { var js = JSON.stringify(db); localStorage.setItem(KEY, js); showSaved(); idbPut(js); autoFolder(); }
     catch (e) { toast('⚠️ ما كدرت أحفظ (الذاكرة ممتلئة). حمّل نسخة احتياطية.'); }
   }, 250);
 }
@@ -430,8 +430,46 @@ function printNamed(t) {
   window.addEventListener('afterprint', back); window.print();
 }
 function today() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+
+/* ---------- نسخة احتياطية بمجلد (كمبيوتر) ---------- */
+var DIRNAME = 'سجل درجات الطلاب', FOLDER_OK = !!window.showDirectoryPicker, folderT = null;
+function idbSetK(k, v, cb) { idbOpen(function (d) { if (!d) return cb && cb(false); try { var t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = function () { d.close(); cb && cb(true); }; t.onerror = function () { cb && cb(false); }; } catch (e) { cb && cb(false); } }); }
+function idbGetK(k, cb) { idbOpen(function (d) { if (!d) return cb(null); try { var g = d.transaction('kv').objectStore('kv').get(k); g.onsuccess = function () { d.close(); cb(g.result || null); }; g.onerror = function () { cb(null); }; } catch (e) { cb(null); } }); }
+function folderWrite(h, ask, cb) {
+  var go = function () {
+    h.getDirectoryHandle(DIRNAME, { create: true }).then(function (dir) { return dir.getFileHandle(today() + '.json', { create: true }); })
+      .then(function (fh) { return fh.createWritable(); })
+      .then(function (w) { return w.write(JSON.stringify({ app: 'sdg', v: 1, at: Date.now(), data: db })).then(function () { return w.close(); }); })
+      .then(function () { try { localStorage.setItem(BK, String(Date.now())); } catch (e) {} cb(true); }, function () { cb(false); });
+  };
+  h.queryPermission({ mode: 'readwrite' }).then(function (p) {
+    if (p === 'granted') return go();
+    if (!ask) return cb(false, 'perm');
+    h.requestPermission({ mode: 'readwrite' }).then(function (r) { if (r === 'granted') go(); else cb(false, 'perm'); }, function () { cb(false, 'perm'); });
+  }, function () { cb(false); });
+}
+function autoFolder() {
+  if (!FOLDER_OK) return; clearTimeout(folderT);
+  folderT = setTimeout(function () { idbGetK('dir', function (h) { if (h) folderWrite(h, false, function (ok) { if (ok) { try { renderBackupInfo(); } catch (e) {} } }); }); }, 4000);
+}
+function folderPick() {
+  window.showDirectoryPicker({ mode: 'readwrite' }).then(function (h) {
+    idbSetK('dir', h, function () { folderWrite(h, true, function (ok) { toast(ok ? 'تم الحفظ بمجلد «' + DIRNAME + '» باسم ' + today() + '.json ✓' : 'ما كدرت أكتب بالمجلد'); openBackup(); }); });
+  }, function () {});
+}
+function folderNow() {
+  idbGetK('dir', function (h) { if (!h) return folderPick(); folderWrite(h, true, function (ok, why) { toast(ok ? 'تم تحديث نسخة اليوم بالمجلد ✓' : (why === 'perm' ? 'لازم تسمح للمتصفح بالكتابة بالمجلد' : 'ما كدرت أكتب بالمجلد')); }); });
+}
+function backupShare() {
+  var name = (fileBase() ? fileBase() + '-' : '') + today() + '.json';
+  try {
+    var f = new File([JSON.stringify({ app: 'sdg', v: 1, at: Date.now(), data: db })], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: 'نسخة سجل الدرجات' }).then(function () { try { localStorage.setItem(BK, String(Date.now())); } catch (e) {} renderBackupInfo(); }, function () {}); return; }
+  } catch (e) {}
+  backupDownload();
+}
 function backupDownload() {
-  dl((fileBase() ? fileBase() + '-نسخة-احتياطية-' + today() : 'grades-backup-' + today()) + '.json', JSON.stringify({ app: 'sdg', v: 1, at: Date.now(), data: db }), 'application/json');
+  dl((fileBase() ? fileBase() + '-' + today() : 'grades-backup-' + today()) + '.json', JSON.stringify({ app: 'sdg', v: 1, at: Date.now(), data: db }), 'application/json');
   try { localStorage.setItem(BK, String(Date.now())); } catch (e) {}
   renderBackupInfo(); toast('تم تحميل النسخة الاحتياطية');
 }
@@ -441,7 +479,8 @@ function modal(html) { $('md').innerHTML = html; $('ov').classList.add('on'); va
 function closeModal() { $('ov').classList.remove('on'); $('md').innerHTML = ''; }
 function openBackup() {
   modal('<h3>نسخة احتياطية</h3><p class="note">بياناتك محفوظة على هذا الجهاز فقط. حمّل نسخة بين فترة وفترة، وخزّنها بمكان ثاني (واتساب، Google Drive...).</p>' +
-    '<div class="row"><button class="btn" data-a="backup-dl">💾 تحميل نسخة (JSON)</button><label class="btn-l" style="cursor:pointer">📂 استرجاع من ملف<input type="file" id="f-restore" accept=".json,application/json" hidden></label><button class="btn-l" data-a="close">إغلاق</button></div>');
+    (FOLDER_OK ? '<p class="note">💻 كمبيوتر: اختر مجلد مرة وحدة، والبرنامج يحفظ نسخة باسم تاريخ اليوم داخل مجلد «'+DIRNAME+'» ويحدّثها تلقائياً بعد كل تعديل (إذا سمح المتصفح).</p><div class="row"><button class="btn" data-a="folder-pick">📁 اختيار مجلد الحفظ</button><button class="btn-l" data-a="folder-now">حفظ نسخة اليوم الآن</button></div>' : '<div class="row"><button class="btn" data-a="backup-share">📤 مشاركة النسخة (Drive / واتساب)</button></div>') +
+    '<div class="row"><button class="btn-l" data-a="backup-dl">💾 تحميل نسخة (JSON)</button><label class="btn-l" style="cursor:pointer">📂 استرجاع من ملف<input type="file" id="f-restore" accept=".json,application/json" hidden></label><button class="btn-l" data-a="close">إغلاق</button></div>');
 }
 function openNewList() {
   var L = getList();
@@ -1019,6 +1058,9 @@ document.addEventListener('click', function (e) {
   if (a === 'close') closeModal();
   else if (a === 'backup') openBackup();
   else if (a === 'backup-dl') { backupDownload(); }
+  else if (a === 'folder-pick') folderPick();
+  else if (a === 'folder-now') folderNow();
+  else if (a === 'backup-share') backupShare();
   else if (a === 'new-list') openNewList();
   else if (a === 'new-list-ok') {
     var meta = {}; document.querySelectorAll('[data-nl]').forEach(function (i) { meta[i.getAttribute('data-nl')] = i.value.trim(); });
