@@ -134,7 +134,7 @@ $('form').addEventListener('submit', function (e) {
   ensureAuth().then(function () {
     doc.uid = myUid;
     var ref = db.collection('joinRequests').doc(myUid);
-    return ref.get().then(function (s) { return s.exists ? ref.update(doc) : ref.set(doc); });
+    return ref.set(doc, { merge: true });
   }).then(function () { forceForm = false; try { if (window.MPush) MPush.notify('join', myUid); } catch (x) {} watchMine(); }, function (x) { $('err').textContent = errText(x); }).then(function () { $('send').disabled = false; });
 });
 fillZones();
