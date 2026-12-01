@@ -258,9 +258,17 @@ textarea.in { resize: vertical; min-height: 64px; }
   <div id="v-grades" hidden>
     <div id="gl-slot"></div>
     <h2>تراخيص سجل الدرجات</h2>
+    <div class="card" style="padding:10px;margin-bottom:10px">
+      <input class="in" id="glq" type="search" placeholder="ابحث: اسم الزبون أو الكود..." autocomplete="off">
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <select class="in" id="gls" aria-label="الحالة" style="flex:1"><option value="">كل الحالات</option><option value="ok">مفعّل</option><option value="busy">بانتظار التفعيل</option><option value="off">ملغى / منتهي</option></select>
+        <select class="in" id="glso" aria-label="الترتيب" style="flex:1"><option value="new">الأحدث</option><option value="name">بالاسم</option></select>
+      </div>
+      <div class="note" id="glcnt" style="margin:8px 0 0"></div>
+    </div>
     <div class="cards" id="gllist"></div>
-    <h2>كود جديد</h2>
-    <form id="glform" novalidate>
+    <button class="btn" type="button" id="glnew" style="margin:12px 0">+ كود جديد</button>
+    <form id="glform" novalidate hidden>
       <div class="f"><label for="gl-name">اسم الزبون (المعلم / المدرسة)</label><input class="in" id="gl-name" maxlength="60" autocomplete="off"></div>
       <div class="f"><label for="gl-limit">عدد الطلاب</label><select class="in" id="gl-limit"><option value="30">30</option><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option><option value="0">مفتوح (بدون حد)</option></select></div>
       <div class="f"><label for="gl-dev">عدد الأجهزة</label><select class="in" id="gl-dev"><option value="1" selected>جهاز واحد</option><option value="2">جهازين (موبايل + كمبيوتر)</option></select></div>
@@ -620,11 +628,22 @@ function renderGrades() {
   var slot = $('gl-slot'), g = glics.filter(function (x) { return x.id === glInvite; })[0];
   if (slot) slot.innerHTML = g ? '<div class="invite"><h3>رسالة التفعيل — ' + esc(g.name) + '</h3><div class="row"><span style="color:var(--ink-2);font-size:14px">الكود</span><span class="codeb">' + esc(g.id) + '</span></div><textarea id="gltxt" readonly>' + esc(glText(g)) + '</textarea><div class="btns"><button class="btn-ok" data-act="copy" data-src="gltxt">انسخ الرسالة</button></div></div>' : '';
   var el = $('gllist'); if (!el) return;
-  if (!glics.length) { el.innerHTML = '<div class="empty"><strong>ماكو أكواد</strong><p>ولّد أول كود من الفورم تحت.</p></div>'; return; }
-  el.innerHTML = glics.map(function (x) {
-    var st = glStatus(x);
-    return '<div class="card' + (st.k === 'off' ? ' dim' : '') + '"><div class="row"><div><div class="shop">' + esc(x.name) + '</div><div class="meta"><span>الحد: ' + (x.limit > 0 ? ar(x.limit) : 'مفتوح') + '</span><span>الأجهزة: ' + ar((x.uid ? 1 : 0) + (x.uid2 ? 1 : 0)) + ' من ' + ar(x.devices === 2 ? 2 : 1) + '</span>' + (x.uid ? '<span>الطلاب الحاليين: ' + ar(x.students || 0) + '</span>' : '') + (x.school ? '<span>' + esc(x.school) + '</span>' : '') + (x.claimedAt ? '<span>فُعّل ' + glDate(x.claimedAt) + '</span>' : '') + (x.lastSeen ? '<span>آخر اتصال ' + glDate(x.lastSeen) + '</span>' : '') + (x.expires ? '<span>ينتهي ' + glDate(x.expires) + '</span>' : '') + '</div></div><span class="codeb" style="font-size:18px">' + esc(x.id) + '</span></div>' +
-      '<div class="row"><span class="pill ' + st.k + '">' + st.t + '</span></div>' +
+  if (!glics.length) { el.innerHTML = '<div class="empty"><strong>ماكو أكواد</strong><p>اضغط "+ كود جديد" وولّد أول كود.</p></div>'; if ($('glcnt')) $('glcnt').textContent = ''; return; }
+  var q = glQ.trim().toLowerCase();
+  var shown = glics.filter(function (x) {
+    if (glS && glStatus(x).k !== glS) return false;
+    if (q && [x.name, x.id, x.school].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+  if (glSort === 'name') shown = shown.slice().sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'ar'); });
+  else shown = shown.slice().sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); });
+  if ($('glcnt')) $('glcnt').textContent = 'عرض ' + ar(shown.length) + ' من ' + ar(glics.length) + ' كود';
+  el.innerHTML = (shown.length ? '' : '<div class="empty"><strong>ماكو نتائج</strong><p>غيّر البحث أو الفلتر.</p></div>') + shown.map(function (x) {
+    var st = glStatus(x), open = !!glOpen[x.id] || glInvite === x.id, dev = ar((x.uid ? 1 : 0) + (x.uid2 ? 1 : 0)) + '/' + ar(x.devices === 2 ? 2 : 1);
+    var head = '<div class="row" data-act="gltoggle" data-id="' + esc(x.id) + '" style="cursor:pointer;gap:8px"><div class="shop" style="flex:1;min-width:0;' + (open ? 'overflow-wrap:anywhere' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap') + '">' + esc(x.name) + '</div><span class="pill">' + dev + ' 📱</span><span class="pill ' + st.k + '">' + st.t + '</span><span style="color:var(--ink-2)">' + (open ? '▲' : '▼') + '</span></div>';
+    if (!open) return '<div class="card' + (st.k === 'off' ? ' dim' : '') + '" style="padding-block:10px">' + head + '</div>';
+    return '<div class="card' + (st.k === 'off' ? ' dim' : '') + '">' + head +
+      '<div class="row"><div class="meta"><span>الحد: ' + (x.limit > 0 ? ar(x.limit) : 'مفتوح') + '</span><span>الأجهزة: ' + dev + '</span>' + (x.uid ? '<span>الطلاب الحاليين: ' + ar(x.students || 0) + '</span>' : '') + (x.school ? '<span>' + esc(x.school) + '</span>' : '') + (x.claimedAt ? '<span>فُعّل ' + glDate(x.claimedAt) + '</span>' : '') + (x.lastSeen ? '<span>آخر اتصال ' + glDate(x.lastSeen) + '</span>' : '') + (x.expires ? '<span>ينتهي ' + glDate(x.expires) + '</span>' : '') + '</div><span class="codeb" style="font-size:18px">' + esc(x.id) + '</span></div>' +
       '<div class="btns"><button class="btn-line" data-act="gl-inv" data-id="' + esc(x.id) + '">رسالة التفعيل</button>' +
       '<button class="btn-line" data-act="gl-lim" data-id="' + esc(x.id) + '">عدّل الحد</button>' +
       '<button class="btn-line" data-act="gl-exp" data-id="' + esc(x.id) + '">المدة</button>' +
@@ -634,6 +653,12 @@ function renderGrades() {
       '<button class="btn-line danger" data-act="gl-del" data-id="' + esc(x.id) + '">احذف</button></div></div>';
   }).join('');
 }
+var glOpen = {}, glQ = '', glS = '', glSort = 'new';
+(function () {
+  var f = function () { glQ = $('glq').value; glS = $('gls').value; glSort = $('glso').value; renderGrades(); };
+  ['glq', 'gls', 'glso'].forEach(function (i) { var e = $(i); if (e) e.addEventListener(i === 'glq' ? 'input' : 'change', f); });
+  var nb = $('glnew'); if (nb) nb.addEventListener('click', function () { var fm = $('glform'); fm.hidden = !fm.hidden; nb.textContent = fm.hidden ? '+ كود جديد' : '× إخفاء الفورم'; if (!fm.hidden) $('gl-name').focus(); });
+})();
 function renderAll() { renderGrades(); renderStats(); renderList(); renderSellers(); renderReq(); renderZonesBox(); renderLate(); }
 var zconfirm = '';
 function renderZonesBox() {
@@ -915,6 +940,7 @@ document.addEventListener('click', function (e) {
     }
     return;
   }
+  else if (a === 'gltoggle') { glOpen[id] = !glOpen[id]; renderGrades(); return; }
   else if (a === 'gl-inv') { glInvite = id; renderGrades(); window.scrollTo(0, 0); return; }
   else if (a === 'gl-lim') { var gx = glics.filter(function (x) { return x.id === id; })[0]; var v = prompt('الحد الجديد لعدد الطلاب (0 = مفتوح):', gx ? gx.limit : 100); if (v === null) return; v = parseInt(String(v).replace(/[^0-9]/g, ''), 10); if (isNaN(v) || v < 0 || v > 100000) { alert('رقم غير صحيح'); return; } db.collection('gradeLic').doc(id).update({ limit: v }).catch(fail); return; }
   else if (a === 'gl-exp') { var v2 = prompt('كم يوم من الآن ينتهي الكود؟ (0 = بدون انتهاء):', '365'); if (v2 === null) return; v2 = parseInt(String(v2).replace(/[^0-9]/g, ''), 10); if (isNaN(v2) || v2 < 0 || v2 > 3650) { alert('رقم غير صحيح'); return; } db.collection('gradeLic').doc(id).update({ expires: v2 ? Date.now() + v2 * 86400000 : 0 }).catch(fail); return; }
@@ -1037,7 +1063,7 @@ $('glform').addEventListener('submit', function (e) {
   var name = $('gl-name').value.trim(); $('gl-err').textContent = '';
   if (!name) { $('gl-err').textContent = 'اكتب اسم الزبون.'; return; }
   var code = genCode(), days = parseInt($('gl-exp').value, 10) || 0, now = Date.now();
-  db.collection('gradeLic').doc(code).set({ name: name, limit: parseInt($('gl-limit').value, 10) || 0, devices: parseInt($('gl-dev').value, 10) === 2 ? 2 : 1, uid: '', uid2: '', active: true, expires: days ? now + days * 86400000 : 0, createdAt: now, claimedAt: 0, claimedAt2: 0, lastSeen: 0, students: 0, school: '' }).then(function () { $('gl-name').value = ''; glInvite = code; renderGrades(); }, fail);
+  db.collection('gradeLic').doc(code).set({ name: name, limit: parseInt($('gl-limit').value, 10) || 0, devices: parseInt($('gl-dev').value, 10) === 2 ? 2 : 1, uid: '', uid2: '', active: true, expires: days ? now + days * 86400000 : 0, createdAt: now, claimedAt: 0, claimedAt2: 0, lastSeen: 0, students: 0, school: '' }).then(function () { $('gl-name').value = ''; glInvite = code; glOpen[code] = true; $('glform').hidden = true; $('glnew').textContent = '+ كود جديد'; renderGrades(); window.scrollTo(0, 0); }, fail);
 });
 
 /* ---------- login (Google) and live data ---------- */
