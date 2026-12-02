@@ -164,7 +164,6 @@ input[type=checkbox][data-sel], input[type=checkbox][data-selall] { width: 18px;
   #print-root .cd th, #print-root .cd td { padding: 2px 5px; }
 }
 #saved-ind{position:fixed;bottom:14px;left:14px;background:#0f5132;color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:60}#saved-ind.on{opacity:.92}
-tr.drp td{opacity:.6}tr.drp input.nm{text-decoration:line-through}
 </style>
 </head>
 <body>
@@ -348,7 +347,7 @@ function renderMeta() {
   });
 }
 function rowHtml(s, i) {
-  var c = calc(s), h = '<tr' + (s.drop ? ' class="drp"' : '') + ' data-id="' + esc(s.id) + '"><td class="n"><input type="checkbox" data-sel' + (sel[s.id] ? ' checked' : '') + ' aria-label="تحديد"><span class="no">' + (i + 1) + '</span><input class="nm" data-nm value="' + esc(s.name) + '" aria-label="اسم الطالب"></td>';
+  var c = calc(s), h = '<tr data-id="' + esc(s.id) + '"><td class="n"><input type="checkbox" data-sel' + (sel[s.id] ? ' checked' : '') + ' aria-label="تحديد"><span class="no">' + (i + 1) + '</span><input class="nm" data-nm value="' + esc(s.name) + '" aria-label="اسم الطالب"></td>';
   COLS.forEach(function (col) {
     if (col.inp) {
       var n = num(s[col.k]);
@@ -510,7 +509,6 @@ function openStudentForm(idx) {
   modal('<h3>' + (isNew ? 'إضافة طالب' : 'تعديل الطالب') + '</h3>' +
     '<div><label class="f">اسم الطالب</label><input class="in" id="sf-name" value="' + esc(s.name || '') + '" autofocus></div>' +
     '<div style="display:grid;gap:10px;margin-top:10px">' + fields + '</div>' +
-    '<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600"><input type="checkbox" id="sf-drop"' + (s.drop ? ' checked' : '') + '> 🚫 متسرب (ينحسب بالإحصائية كمتسرب)</label>' +
     '<div class="row" style="margin-top:12px"><button class="btn" data-a="sf-save" data-idx="' + idx + '">حفظ</button><button class="btn-l" data-a="close">إلغاء</button></div>');
   setTimeout(function () {
     var name = $('sf-name'); if (name) name.focus();
@@ -532,7 +530,7 @@ function saveStudentForm(idx) {
   if (!name) { toast('اكتب اسم الطالب'); return; }
   var s = idx >= 0 ? L.students[idx] : blank(name);
   s.name = name;
-  if ($('sf-drop') && $('sf-drop').checked) s.drop = true; else delete s.drop;
+  delete s.drop;
   document.querySelectorAll('[data-sk]').forEach(function (inp) {
     var k = inp.getAttribute('data-sk');
     var v = inp.value.trim();
@@ -641,14 +639,14 @@ function importXlsxFile(file) {
   rd.readAsArrayBuffer(file);
 }
 
-var STAT_ROWS = [['tot', 'العدد الكلي'], ['ex', 'الممتحنون'], ['ps', 'الناجحون'], ['fl', 'الراسبون'], ['dr', 'المتسربون'], ['ab', 'غير ممتحنين'], ['pct', 'نسبة النجاح %']];
+var STAT_ROWS = [['tot', 'العدد الكلي'], ['ex', 'الممتحنون'], ['ps', 'الناجحون'], ['fl', 'الراسبون'], ['na', 'متسربون / غير ممتحنين'], ['pct', 'نسبة النجاح %']];
 function statFor(L, k) {
-  var tot = L.students.length, ex = 0, ps = 0, dr = 0;
+  var tot = L.students.length, ex = 0, ps = 0;
   L.students.forEach(function (s) {
     var c = calc(s), x = k === 'fn' ? c.fn : c.v[k];
-    if (x != null) { ex++; if (x >= PASS) ps++; } else if (s.drop) dr++;
+    if (x != null) { ex++; if (x >= PASS) ps++; }
   });
-  return { tot: tot, ex: ex, ps: ps, fl: ex - ps, dr: dr, ab: tot - ex - dr, pct: ex ? Math.round(ps * 1000 / ex) / 10 : null };
+  return { tot: tot, ex: ex, ps: ps, fl: ex - ps, na: tot - ex, pct: ex ? Math.round(ps * 1000 / ex) / 10 : null };
 }
 function statCell(L, k, r) {
   if (INPUTS.indexOf(k) < 0 && k !== 'fn') return '';
