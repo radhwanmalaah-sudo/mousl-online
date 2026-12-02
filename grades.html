@@ -646,7 +646,7 @@ function statFor(L, k) {
     var c = calc(s), x = k === 'fn' ? c.fn : c.v[k];
     if (x != null) { ex++; if (x >= PASS) ps++; }
   });
-  return { tot: tot, ex: ex, ps: ps, fl: ex - ps, na: tot - ex, pct: ex ? Math.round(ps * 1000 / ex) / 10 : null };
+  return { tot: tot, ex: ex, ps: ps, fl: ex - ps, na: tot - ex, pct: ex ? R(ps * 100 / ex) : null };
 }
 function statCell(L, k, r) {
   if (INPUTS.indexOf(k) < 0 && k !== 'fn') return '';
