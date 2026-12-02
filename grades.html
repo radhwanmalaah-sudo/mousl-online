@@ -551,18 +551,23 @@ function openImport() {
 /* ---------- استيراد / تصدير ---------- */
 function splitLine(line) { return line.indexOf('\t') >= 0 ? line.split('\t') : line.split(','); }
 
+function isSummaryName(n) {
+  var t = String(n || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+  return /^(اجمالي|نسبه النجاح|اعلى درجه|ادخالات ناقصه|معدل الصف|المعدل العام|العدد الكلي|الممتحنون|الناجحون|الراسبون|متسربون|اسم الطالب|اسماء الطلاب)/.test(t);
+}
 function doImport(text) {
-  var L = getList(), added = 0, skipped = 0, room = roomLeft();
+  var L = getList(), added = 0, skipped = 0, room = roomLeft(), sums = 0;
   text.replace(/\r/g, '').split('\n').forEach(function (line) {
     if (!line.trim()) return;
     var p = splitLine(line).map(function (x) { return x.trim(); });
     var name = p[0]; if (!name) return;
+    if (isSummaryName(name)) { sums++; return; }
     if (added >= room) { skipped++; return; }
     var s = blank(name);
     for (var i = 0; i < INPUTS.length; i++) { var v = p[i + 1]; if (v != null && v !== '' && num(v) != null) s[INPUTS[i]] = String(num(v)); }
     L.students.push(s); added++;
   });
-  save(); renderTable(); toast('تمت إضافة ' + added + ' طالب' + (skipped ? ' (تخطيت ' + skipped + ' بسبب الحد)' : '')); if (skipped) openLic('limit');
+  save(); renderTable(); toast('تمت إضافة ' + added + ' طالب' + (skipped ? ' (تخطيت ' + skipped + ' بسبب الحد)' : '') + (sums ? ' — تجاهلت ' + sums + ' صف ملخص/عنوان' : '')); if (skipped) openLic('limit');
 }
 
 /* ---------- قراءة ملفات Excel (.xlsx): المصدّرة من التطبيق أو المحفوظة من Excel ---------- */
