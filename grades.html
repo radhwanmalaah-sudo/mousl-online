@@ -164,6 +164,8 @@ input[type=checkbox][data-sel], input[type=checkbox][data-selall] { width: 18px;
   #print-root .cd th, #print-root .cd td { padding: 2px 5px; }
 }
 #saved-ind{position:fixed;bottom:14px;left:14px;background:#0f5132;color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:60}#saved-ind.on{opacity:.92}
+tr.drp td{opacity:.6}tr.drp input.nm{text-decoration:line-through}
+.stt{width:100%;border-collapse:collapse;font-size:13px;text-align:center}.stt th,.stt td{border:1px solid var(--line,#C9D0E4);padding:6px 4px}.stt th{background:#E8ECF6;font-weight:700}.stt td:first-child{text-align:right;font-weight:600;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -218,6 +220,7 @@ input[type=checkbox][data-sel], input[type=checkbox][data-selall] { width: 18px;
     <button class="btn-l" type="button" data-a="import">استيراد</button>
     <button class="btn-l" type="button" data-a="export">تصدير Excel</button>
     <button class="btn-l" type="button" data-a="print">🖨️ طباعة</button>
+    <button class="btn-l" type="button" data-a="stats">📊 إحصائية الأشهر</button>
     <button class="btn" type="button" data-a="cards" style="background:#17306E;color:#fff">بطاقات النتائج (Word)…</button>
     <span class="sp"></span>
     <button class="btn-l" type="button" data-a="sort">ترتيب أبجدي</button>
@@ -347,7 +350,7 @@ function renderMeta() {
   });
 }
 function rowHtml(s, i) {
-  var c = calc(s), h = '<tr data-id="' + esc(s.id) + '"><td class="n"><input type="checkbox" data-sel' + (sel[s.id] ? ' checked' : '') + ' aria-label="تحديد"><span class="no">' + (i + 1) + '</span><input class="nm" data-nm value="' + esc(s.name) + '" aria-label="اسم الطالب"></td>';
+  var c = calc(s), h = '<tr' + (s.drop ? ' class="drp"' : '') + ' data-id="' + esc(s.id) + '"><td class="n"><input type="checkbox" data-sel' + (sel[s.id] ? ' checked' : '') + ' aria-label="تحديد"><span class="no">' + (i + 1) + '</span><input class="nm" data-nm value="' + esc(s.name) + '" aria-label="اسم الطالب"></td>';
   COLS.forEach(function (col) {
     if (col.inp) {
       var n = num(s[col.k]);
@@ -508,6 +511,7 @@ function openStudentForm(idx) {
   modal('<h3>' + (isNew ? 'إضافة طالب' : 'تعديل الطالب') + '</h3>' +
     '<div><label class="f">اسم الطالب</label><input class="in" id="sf-name" value="' + esc(s.name || '') + '" autofocus></div>' +
     '<div style="display:grid;gap:10px;margin-top:10px">' + fields + '</div>' +
+    '<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600"><input type="checkbox" id="sf-drop"' + (s.drop ? ' checked' : '') + '> 🚫 متسرب (ينحسب بالإحصائية كمتسرب)</label>' +
     '<div class="row" style="margin-top:12px"><button class="btn" data-a="sf-save" data-idx="' + idx + '">حفظ</button><button class="btn-l" data-a="close">إلغاء</button></div>');
   setTimeout(function () {
     var name = $('sf-name'); if (name) name.focus();
@@ -529,6 +533,7 @@ function saveStudentForm(idx) {
   if (!name) { toast('اكتب اسم الطالب'); return; }
   var s = idx >= 0 ? L.students[idx] : blank(name);
   s.name = name;
+  if ($('sf-drop') && $('sf-drop').checked) s.drop = true; else delete s.drop;
   document.querySelectorAll('[data-sk]').forEach(function (inp) {
     var k = inp.getAttribute('data-sk');
     var v = inp.value.trim();
@@ -637,6 +642,34 @@ function importXlsxFile(file) {
   rd.readAsArrayBuffer(file);
 }
 
+var STAT_COLS = [['m1', 'شهر 1 (فصل 1)'], ['m2', 'شهر 2 (فصل 1)'], ['m3', 'شهر 3 (فصل 1)'], ['hy', 'نصف السنة'], ['n1', 'شهر 1 (فصل 2)'], ['n2', 'شهر 2 (فصل 2)'], ['ex', 'الامتحان النهائي'], ['fn', 'الدرجة النهائية']];
+var STAT_HEAD = ['الشهر', 'العدد الكلي', 'الممتحنون', 'الناجحون', 'الراسبون', 'المتسربون', 'غير ممتحنين', 'نسبة النجاح'];
+function monthStats(L) {
+  return STAT_COLS.map(function (sc) {
+    var tot = L.students.length, ex = 0, ps = 0, dr = 0;
+    L.students.forEach(function (s) {
+      var c = calc(s), x = sc[0] === 'fn' ? c.fn : c.v[sc[0]];
+      if (x != null) { ex++; if (x >= PASS) ps++; } else if (s.drop) dr++;
+    });
+    return { label: sc[1], tot: tot, ex: ex, ps: ps, fl: ex - ps, dr: dr, ab: tot - ex - dr, pct: ex ? Math.round(ps * 1000 / ex) / 10 : null };
+  });
+}
+function statRowVals(r) { return [r.label, r.tot, r.ex, r.ps, r.fl, r.dr, r.ab, r.pct == null ? '—' : r.pct + '%']; }
+function statsTable(L) {
+  return '<table class="stt"><tr>' + STAT_HEAD.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>' +
+    monthStats(L).map(function (r) { return '<tr>' + statRowVals(r).map(function (v) { return '<td>' + esc(String(v)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+}
+function openStats() {
+  var L = getList();
+  if (!L.students.length) { toast('ما كو طلاب بالقائمة'); return; }
+  modal('<h3>📊 إحصائية الأشهر</h3><p class="note">' + esc(listLabel(L)) + ' — حد النجاح ' + PASS + '<br>نسبة النجاح = الناجحون × 100 ÷ الممتحنين. المتسرب: طالب معلَّم "متسرب" وما عنده درجة بذلك الشهر.</p><div style="overflow-x:auto">' + statsTable(L) + '</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" data-a="stats-print">🖨️ طباعة</button><button class="btn-l" data-a="export">تصدير Excel (ورقة ثانية)</button><button class="btn-l" data-a="close">إغلاق</button></div>');
+}
+function printStats() {
+  var L = getList(); setPage('portrait');
+  $('print-root').innerHTML = '<h1>إحصائية الأشهر — ' + esc(listLabel(L)) + '</h1><div>المدرسة: ' + esc(L.school) + ' · المعلم: ' + esc(L.teacher) + ' · العام الدراسي: ' + esc(L.year) + ' · حد النجاح: ' + PASS + '</div>' + statsTable(L);
+  setTimeout(function () { printNamed((fileBase() ? fileBase() + '-' : '') + 'إحصائية'); }, 150);
+}
 function printTable() {
   var L = getList(); setPage('landscape');
   var h = '<h1>سجل درجات الطلاب — ' + esc(listLabel(L)) + '</h1><div>المدرسة: ' + esc(L.school) + ' · المعلم: ' + esc(L.teacher) + ' · العام الدراسي: ' + esc(L.year) + '</div>';
@@ -732,14 +765,20 @@ function buildXlsx(L) {
     '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="2" ySplit="5" topLeftCell="C6" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="C6" sqref="C6"/></sheetView></sheetViews>' +
     '<sheetFormatPr defaultRowHeight="18"/>' + cols + '<sheetData>' + rows.join('') + '</sheetData><mergeCells count="' + merges.length + '">' + merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') + '</mergeCells>' +
     '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+  var r2 = [], hdr2 = STAT_HEAD.map(function (h, j) { return cs(3, j, h, 2); });
+  var t2 = [cs(1, 0, 'إحصائية الأشهر — ' + listLabel(L), 1)]; for (var q = 1; q < STAT_HEAD.length; q++) t2.push(ce(1, q, 1));
+  r2.push('<row r="1" ht="28" customHeight="1">' + t2.join('') + '</row>'); r2.push('<row r="3" ht="24" customHeight="1">' + hdr2.join('') + '</row>');
+  monthStats(L).forEach(function (st, i) { var rr = 4 + i, v = statRowVals(st); r2.push('<row r="' + rr + '">' + v.map(function (x, j) { return j === 0 ? cs(rr, j, x, 7) : (typeof x === 'number' ? cn(rr, j, x, 8) : cs(rr, j, x, 8)); }).join('') + '</row>'); });
+  var sheet2 = XH + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols><col min="1" max="1" width="20" customWidth="1"/><col min="2" max="8" width="13" customWidth="1"/></cols><sheetData>' + r2.join('') + '</sheetData><mergeCells count="1"><mergeCell ref="A1:H1"/></mergeCells></worksheet>';
   var sn = (L.sub || 'الدرجات').replace(/[\[\]:*?\/\\]/g, ' ').trim().slice(0, 31) || 'الدرجات';
   return zipBlob([
-    { name: '[Content_Types].xml', data: XH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: '[Content_Types].xml', data: XH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
     { name: '_rels/.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
-    { name: 'xl/workbook.xml', data: XH + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="' + xe(sn) + '" sheetId="1" r:id="rId1"/></sheets></workbook>' },
-    { name: 'xl/_rels/workbook.xml.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', data: XH + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="' + xe(sn) + '" sheetId="1" r:id="rId1"/><sheet name="إحصائية الأشهر" sheetId="2" r:id="rId3"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
     { name: 'xl/styles.xml', data: xlsxStyles() },
-    { name: 'xl/worksheets/sheet1.xml', data: sheet }
+    { name: 'xl/worksheets/sheet1.xml', data: sheet },
+    { name: 'xl/worksheets/sheet2.xml', data: sheet2 }
   ], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 function exportXlsx() {
@@ -1089,6 +1128,8 @@ document.addEventListener('click', function (e) {
   else if (a === 'imp-ok') { var tx = $('imp-t').value; closeModal(); doImport(tx); }
   else if (a === 'export') exportXlsx();
   else if (a === 'print') printTable();
+  else if (a === 'stats') openStats();
+  else if (a === 'stats-print') printStats();
   else if (a === 'sort') { L.students.sort(function (x, y) { return x.name.localeCompare(y.name, 'ar'); }); save(); renderTable(); toast('تم الترتيب أبجدياً'); }
   else if (a === 'cards') openCards();
   else if (a === 'card1') { openCards(t.closest('tr').getAttribute('data-id')); }
