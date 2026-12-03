@@ -639,7 +639,7 @@ function renderAll() {
   if (venue) {
     var n = Math.max(1, Math.min(200, Number(ad.tableCount) || 10));
     $('tbl-n').textContent = ar(n);
-    var vlink = 'https://radhwanmalaah-sudo.github.io/mousl-online/venue.html?a=' + encodeURIComponent(adId || '');
+    var vlink = 'https://mosulonline.com/venue.html?a=' + encodeURIComponent(adId || '');
     $('venue-link-note').innerHTML = 'رابط الزبائن: <span dir="ltr" style="word-break:break-all">' + esc(vlink) + '</span>';
     window._venueLink = vlink;
     renderVenueQR();
