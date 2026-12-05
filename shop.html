@@ -646,6 +646,8 @@ function renderAll() {
     var svcOnly = ad.pageType === 'services', tb = document.querySelector('.tabs');
     if (tb) tb.hidden = svcOnly;
     if (svcOnly) showTab('settings');
+    var sb = $('snd-btn'); if (sb) sb.hidden = svcOnly;
+    try { mountPushFor(ad); } catch (e2) {}
   } catch (e) {}
   if (venue) {
     var n = Math.max(1, Math.min(200, Number(ad.tableCount) || 10));
@@ -1176,7 +1178,16 @@ var PV = new URLSearchParams(location.search).get('pv') || '';
   }
 })();
 </script>
-<script>try { if (window.MPush) MPush.mount({ slot: 'push-slot', label: '🔔 فعّل إشعارات الطلبات والنداءات', skip: !!PV }); } catch (e) {}</script>
+<script>
+var pushMounted = false;
+function mountPushFor(a) {
+  if (pushMounted) return; pushMounted = true;
+  var label = '🔔 فعّل إشعارات الطلبات والنداءات';
+  if (a && a.pageType === 'services') label = '🔔 نبّهني قبل ما ينتهي إعلاني';
+  else if (a && a.pageType !== 'venue') label = '🔔 فعّل إشعارات الطلبات وانتهاء الإعلان';
+  try { if (window.MPush) MPush.mount({ slot: 'push-slot', label: label, skip: !!PV }); } catch (e) {}
+}
+</script>
 <script src="intro.js"></script>
 <script>
 try { MIntro.mount({ key: "shop", accent: "#A6311A", last: "ابدأ", slides: [
