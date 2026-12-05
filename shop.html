@@ -252,13 +252,10 @@ form.g { background: var(--surface); border: 1px solid var(--line); border-radiu
         <div><label class="f" for="icat">القسم (اختياري)</label>
           <input class="in" id="icat" maxlength="20" list="catlist" placeholder="مثال: ساخن، بارد، شيشة، حلويات" autocomplete="off">
           <datalist id="catlist"></datalist></div>
-        <div><label class="f" for="ifile">صورة من جهازك (اختياري)</label>
+        <div><label class="f" for="ifile">صورة (اختياري)</label>
           <input class="in" id="ifile" type="file" accept="image/*">
           <div id="iprev" hidden style="margin-top:8px;display:flex;align-items:center;gap:10px"><img id="iprevimg" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:10px"><button type="button" class="btn-line" id="iprevx">إزالة الصورة</button></div>
-          <p class="note" style="margin:6px 0 0;font-size:12px;color:var(--tea)">الطريقة المفضلة: اختر صورة من جهازك. تتصغّر تلقائياً وتنحفظ مع الصنف.</p></div>
-        <div><label class="f" for="iimg">رابط الصورة (اختياري)</label>
-          <input class="in" id="iimg" type="url" placeholder="https://... الصق رابط الصورة هنا" dir="ltr"></div>
-        <p class="note" style="margin:0;font-size:12px;color:var(--ink-2)">أو الصق رابط صورة مباشر (ينتهي بـ .jpg أو .png) إذا ما تقدر ترفع من الجهاز.</p>
+          <p class="note" style="margin:6px 0 0;font-size:12px;color:var(--tea)">اختر صورة من جهازك. تتصغّر تلقائياً وتنحفظ مع الصنف.</p></div>
         <p class="err" id="ierr" role="alert"></p>
         <button class="btn" type="submit" id="f-item-btn">أضف</button>
         <button class="btn-line" type="button" id="f-item-cancel" data-act="cancel-edit" hidden>إلغاء التعديل</button>
@@ -511,12 +508,12 @@ function aiDesc(btn) {
       msg.textContent = c === 'limit' ? 'خلص حدك اليومي. جرّب باچر.' : (c === 'ai-not-configured' ? 'الذكاء الصناعي مو مفعّل بعد.' : 'ما كدرت أكتب. جرّب مرة ثانية.');
     }).then(function () { btn.disabled = false; btn.textContent = old; });
 }
-var pendingImg = '';
+var pendingImg = '', keepImgUrl = '';
 var editIdx = -1;
 function exitEdit() {
   editIdx = -1;
   clearPendingImg();
-  ['iname', 'iprice', 'idesc', 'icat', 'iimg'].forEach(function (k) { if ($(k)) $(k).value = ''; });
+  ['iname', 'iprice', 'idesc', 'icat'].forEach(function (k) { if ($(k)) $(k).value = ''; });
   $('ierr').textContent = '';
   if ($('f-item-cancel')) $('f-item-cancel').hidden = true;
   renderItems();
@@ -530,10 +527,9 @@ function startEdit(i) {
   $('iprice').value = (it.price != null && it.price !== '') ? String(it.price) : '';
   $('idesc').value = it.desc || '';
   $('icat').value = it.cat || '';
-  $('iimg').value = '';
   if (it.img) {
-    if (/^data:image\//.test(it.img)) { pendingImg = it.img; $('iprevimg').src = it.img; $('iprev').hidden = false; }
-    else $('iimg').value = it.img;
+    if (/^data:image\//.test(it.img)) pendingImg = it.img; else keepImgUrl = it.img;
+    $('iprevimg').src = it.img; $('iprev').hidden = false;
   }
   $('ierr').textContent = '';
   $('f-item-btn').textContent = 'احفظ التعديل';
@@ -541,7 +537,7 @@ function startEdit(i) {
   $('f-item-cancel').hidden = false;
   $('f-item').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function clearPendingImg() { pendingImg = ''; if ($('ifile')) $('ifile').value = ''; if ($('iprev')) $('iprev').hidden = true; }
+function clearPendingImg() { pendingImg = ''; keepImgUrl = ''; if ($('ifile')) $('ifile').value = ''; if ($('iprev')) $('iprev').hidden = true; }
 function shrinkImage(file, cb) {
   var rd = new FileReader();
   rd.onload = function () {
@@ -634,8 +630,13 @@ function renderAll() {
   $('shopmeta').textContent = kind + (ad.phone ? ' · ' + ad.phone : '') + (ad.text ? ' · ' + ad.text : '');
   var br = $('brand');
   if (br) br.textContent = venue ? 'مصلاوي اون لاين — صفحة صالة' : (ad.pageType === 'services' ? 'مصلاوي اون لاين — صفحة خدمات' : 'مصلاوي اون لاين — صفحة المحل');
-  try { document.title = (ad.shop || 'المحل') + (venue ? ' — صالة' : ' — محل'); } catch (e) {}
+  try { document.title = (ad.shop || 'المحل') + (venue ? ' — صالة' : (ad.pageType === 'services' ? ' — خدمات' : ' — محل')); } catch (e) {}
   $('venue-tools').hidden = !venue;
+  try {
+    var svcOnly = ad.pageType === 'services', tb = document.querySelector('.tabs');
+    if (tb) tb.hidden = svcOnly;
+    if (svcOnly) showTab('settings');
+  } catch (e) {}
   if (venue) {
     var n = Math.max(1, Math.min(200, Number(ad.tableCount) || 10));
     $('tbl-n').textContent = ar(n);
@@ -690,6 +691,7 @@ function renderVenueQR() {
 }
 
 function showTab(name) {
+  if (name === 'orders' && ad && ad.pageType === 'services') name = 'settings';
   var orders = name === 'orders';
   $('pane-orders').hidden = !orders;
   $('pane-settings').hidden = orders;
@@ -1021,12 +1023,7 @@ $('f-item').addEventListener('submit', function (e) {
     if (isNaN(p) || p < 0 || p > 999999999) { $('ierr').textContent = 'السعر من ٠ إلى ٩٩٩٬٩٩٩٬٩٩٩.'; return; }
     item.price = p;
   }
-  var imgUrl = ($('iimg') && $('iimg').value.trim()) || '';
-  if (imgUrl && !/^https?:\/\//i.test(imgUrl)) {
-    $('ierr').textContent = 'الرابط لازم يبدأ بـ http أو https.';
-    return;
-  }
-  if (pendingImg) item.img = pendingImg; else if (imgUrl) item.img = imgUrl;
+  if (pendingImg) item.img = pendingImg; else if (keepImgUrl) item.img = keepImgUrl;
   var catV = ($('icat') && $('icat').value.trim()) || '';
   if (catV) item.cat = catV.slice(0, 20);
   var items = (ad.items || []).slice();
@@ -1035,7 +1032,6 @@ $('f-item').addEventListener('submit', function (e) {
   db.collection('ads').doc(adId).update({ items: items }).then(function () {
     clearPendingImg();
     $('iname').value = ''; $('iprice').value = ''; $('idesc').value = '';
-    if ($('iimg')) $('iimg').value = '';
     $('ierr').textContent = '';
     if (editIdx >= 0) exitEdit();
   }).catch(function (e) { $('ierr').textContent = e.message || 'ما انحفظ.'; });

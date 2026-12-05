@@ -509,6 +509,11 @@ function adCartTotal(a) {
   });
   return t;
 }
+function adThumb(it) {
+  var u = it && typeof it.img === 'string' ? it.img : '';
+  if (!(/^data:image\//.test(u) || /^https?:\/\//i.test(u))) return '';
+  return '<img src="' + esc(u) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'" style="width:44px;height:44px;object-fit:cover;border-radius:8px;flex:0 0 auto">';
+}
 function adItemsHtml(a) {
   var items = a.items || [];
   if (!items.length) return '';
@@ -518,11 +523,11 @@ function adItemsHtml(a) {
     '<div style="font-size:12px;font-weight:600;color:var(--ink-2)">' + (sales ? 'المنتجات — اختر الكمية' : 'الخدمات') + '</div>';
   html += items.map(function (it, i) {
     if (!sales) {
-      return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px"><span><b>' + esc(it.name) + '</b>' + (it.desc ? ' · ' + esc(it.desc) : '') + '</span></div>';
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px">' + adThumb(it) + '<span style="flex:1"><b>' + esc(it.name) + '</b>' + (it.desc ? ' · ' + esc(it.desc) : '') + '</span></div>';
     }
     var q = adCart[i] || 0;
     return '<div style="display:grid;gap:4px;font-size:13px">' +
-      '<div style="display:flex;justify-content:space-between;gap:10px"><span><b>' + esc(it.name) + '</b>' + (it.desc ? ' · ' + esc(it.desc) : '') + '</span>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">' + adThumb(it) + '<span style="flex:1"><b>' + esc(it.name) + '</b>' + (it.desc ? ' · ' + esc(it.desc) : '') + '</span>' +
       (adMoney(it.price, cur) ? '<span style="font-weight:600;direction:ltr">' + esc(adMoney(it.price, cur)) + '</span>' : '') + '</div>' +
       '<div style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content">' +
       '<button type="button" data-act="ad-dec" data-i="' + i + '" data-id="' + esc(a.id) + '" style="border:0;background:var(--surface-2);padding:4px 12px">−</button>' +
