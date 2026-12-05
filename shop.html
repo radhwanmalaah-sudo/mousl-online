@@ -171,6 +171,15 @@ form.g { background: var(--surface); border: 1px solid var(--line); border-radiu
     </div>
 
     <div id="pane-settings" role="tabpanel" hidden>
+      <div id="ad-view" hidden>
+        <h2>إعلانك عند الزبون</h2>
+        <p class="note" id="adv-status" style="margin:0 0 8px"></p>
+        <div class="btns">
+          <button class="btn" data-act="adv-open" type="button">شوف إعلانك عند الزبون</button>
+          <button class="btn-line" data-act="adv-copy" type="button">انسخ رابط الإعلان</button>
+        </div>
+        <p class="note" id="adv-note" style="margin:8px 0 0;font-size:12px"></p>
+      </div>
       <div id="sales-tools">
         <h2>عملة الأسعار</h2>
         <div class="seg" id="curseg">
@@ -632,6 +641,7 @@ function renderAll() {
   if (br) br.textContent = venue ? 'مصلاوي اون لاين — صفحة صالة' : (ad.pageType === 'services' ? 'مصلاوي اون لاين — صفحة خدمات' : 'مصلاوي اون لاين — صفحة المحل');
   try { document.title = (ad.shop || 'المحل') + (venue ? ' — صالة' : (ad.pageType === 'services' ? ' — خدمات' : ' — محل')); } catch (e) {}
   $('venue-tools').hidden = !venue;
+  try { renderAdView(); } catch (e) {}
   try {
     var svcOnly = ad.pageType === 'services', tb = document.querySelector('.tabs');
     if (tb) tb.hidden = svcOnly;
@@ -690,6 +700,22 @@ function renderVenueQR() {
   box.innerHTML = html;
 }
 
+function advLink() { return 'https://mosulonline.com/?ad=' + encodeURIComponent(adId || ''); }
+function renderAdView() {
+  var box = $('ad-view');
+  if (!box) return;
+  var show = !!ad && adId && ad.pageType !== 'venue' && ad.pageType !== 'debts';
+  box.hidden = !show;
+  if (!show) return;
+  var t = dayKey(), st = '', cls = '';
+  if (ad.active === false) st = '⛔ إعلانك متوقف حالياً (تواصل مع الإدارة).';
+  else if (ad.start && t < ad.start) st = '⏳ إعلانك يبدأ بتاريخ ' + ad.start + '.';
+  else if (ad.end && t > ad.end) st = '⌛ انتهت مدة إعلانك بتاريخ ' + ad.end + '. تواصل مع الإدارة للتمديد.';
+  else st = '✅ إعلانك فعّال' + (ad.end ? ' لين ' + ad.end : '') + ' ويطلع لزبائن منطقتك.';
+  $('adv-status').textContent = st;
+  var n = (ad.items || []).length;
+  $('adv-note').textContent = n ? '' : 'ما أضفت ' + (ad.pageType === 'services' ? 'خدمات' : 'منتجات') + ' بعد، فيطلع إعلانك بالاسم والوصف والرقم فقط.';
+}
 function showTab(name) {
   if (name === 'orders' && ad && ad.pageType === 'services') name = 'settings';
   var orders = name === 'orders';
@@ -1045,6 +1071,13 @@ document.addEventListener('click', function (e) {
     var link = window._venueLink || '';
     if (!link) { alert('ماكو رابط بعد.'); return; }
     window.open(link + '&preview=1', '_blank');
+    return;
+  }
+  if (a === 'adv-open') { window.open(advLink(), '_blank'); return; }
+  if (a === 'adv-copy') {
+    var lk = advLink();
+    var okc = function () { t.textContent = 'انسخ ✅'; setTimeout(function () { t.textContent = 'انسخ رابط الإعلان'; }, 2000); };
+    try { navigator.clipboard.writeText(lk).then(okc, function () { prompt('انسخ الرابط:', lk); }); } catch (x) { prompt('انسخ الرابط:', lk); }
     return;
   }
   if (a === 'tab') { showTab(t.dataset.tab); return; }
