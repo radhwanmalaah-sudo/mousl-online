@@ -106,6 +106,8 @@ a.jbtn { display: block; text-align: center; text-decoration: none; }
 .ok { background: var(--ok-bg); color: var(--ok); border-radius: 12px; padding: 10px 12px; }
 .mybanner { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--ok-bg); color: var(--ok); border-radius: 14px; padding: 10px 14px; margin-bottom: 12px; font-weight: 600; font-size: 14px; }
 .mybanner button { border: 0; background: var(--ok); color: var(--bg); border-radius: 10px; padding: 7px 14px; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.emb .brand, .emb .share-btn, .emb .install-box { display: none !important; }
+.emb .app { padding-top: 4px; }
 </style>
 </head>
 <body>
@@ -354,7 +356,10 @@ ensureAuth().then(function () {
 
 /* ---------- التنقل بين العرض والطلب ---------- */
 var introMounted = false, intro = null;
+var EMB = /[?&]embed=1/.test(location.search);
+if (EMB) { document.documentElement.classList.add('emb'); Array.prototype.forEach.call(document.querySelectorAll('a[href]'), function (a) { if (!a.hasAttribute('data-join')) a.target = '_top'; }); }
 function showView(v, mode) {
+  if (EMB && mode === 'push') mode = 'replace';
   var join = v === 'join';
   $('v-home').hidden = join; $('v-join').hidden = !join;
   var q = document.querySelector('.mi-q'); if (q) q.style.display = join ? '' : 'none';
@@ -362,7 +367,7 @@ function showView(v, mode) {
   window.scrollTo(0, 0);
   try {
     if (mode === 'push') history.pushState({ v: v }, '', join ? 'links.html?join=1' : 'links.html');
-    else if (mode === 'replace') history.replaceState({ v: v }, '', location.pathname + (join ? '?join=1' : ''));
+    else if (mode === 'replace') history.replaceState({ v: v }, '', location.pathname + (EMB ? '?embed=1' + (join ? '&join=1' : '') : (join ? '?join=1' : '')));
   } catch (e) {}
 }
 function openJoin(k) { if (k && NAMES[k]) setKind(k); showView('join', 'push'); }
