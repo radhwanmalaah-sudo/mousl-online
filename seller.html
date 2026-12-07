@@ -806,7 +806,7 @@ $('f-join').addEventListener('submit', function (e) {
   $('e-join').textContent = err;
   if (err) return;
   ensureAuth().then(function () {
-    return db.collection('joinRequests').doc(myUid).set({ uid: myUid, name: name, phone: phone, zone: $('j-zone').value, drinks: drinks, status: 'pending', createdAt: now() });
+    return db.collection('joinRequests').doc(myUid).set({ uid: myUid, name: name, phone: phone, zone: $('j-zone').value, drinks: drinks, status: 'pending', createdAt: now() }, { merge: true });
   }).then(function (ref) {
     myJoin = myUid;
     if (window.MPush) MPush.notify('join', myUid);

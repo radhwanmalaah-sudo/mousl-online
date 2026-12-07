@@ -230,6 +230,13 @@ textarea.in { resize: vertical; min-height: 64px; }
   <div id="v-sellers" hidden>
     <div id="invite-slot"></div>
     <h2>البائعون</h2>
+    <div class="card" id="sbar" style="padding:10px;margin-bottom:10px">
+      <input class="in" id="sq" type="search" placeholder="ابحث: اسم، رقم، كود، منطقة..." autocomplete="off">
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <select class="in" id="ss" aria-label="الحالة" style="flex:1"><option value="">كل البائعين</option><option value="online">متصل الحين</option><option value="on">شغال</option><option value="off">موقوف</option></select>
+      </div>
+      <div class="note" id="scnt" style="margin:8px 0 0"></div>
+    </div>
     <div class="cards" id="slist"></div>
     <h2>أضف بائع</h2>
     <form id="sform" novalidate>
@@ -395,6 +402,11 @@ function installApp(msgEl) {
   var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (msgEl) msgEl.textContent = ios ? 'من زر المشاركة بسفاري اختار "إضافة إلى الشاشة الرئيسية".' : 'من قائمة كروم (⋮ فوق) اختار "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".';
 }
+(function () {
+  var sf = function () { sQ = $('sq').value; sS = $('ss').value; renderSellerList(); };
+  if ($('sq')) $('sq').addEventListener('input', sf);
+  if ($('ss')) $('ss').addEventListener('change', sf);
+})();
 (function () {
   var f = function () { adQ = $('adq').value; adT = $('adt').value; adS = $('ads_').value; adSort = $('adso').value; renderList(); };
   ['adq', 'adt', 'ads_', 'adso'].forEach(function (i) { var e = $(i); if (e) e.addEventListener(i === 'adq' ? 'input' : 'change', f); });
@@ -854,14 +866,34 @@ function renderSellers() {
       '<textarea id="invtxt" readonly></textarea><div class="btns"><button class="btn-ok" data-act="copy" data-src="invtxt">انسخ الرسالة</button></div></div>';
     $('invtxt').value = inviteText(invite);
   } else { slot.innerHTML = ''; }
-  var rows = sellers.map(sellerView);
-  if (!rows.length) { $('slist').innerHTML = '<div class="empty"><strong>ماكو بائعين</strong><p>أضف أول واحد من الفورم تحت.</p></div>'; return; }
-  $('slist').innerHTML = rows.map(function (x) {
-    return '<div class="card' + (x.on ? '' : ' dim') + '"><div class="row"><div><div class="shop">' + esc(x.name) + '</div>' +
-      '<div class="meta"><span>' + esc(zoneName(x.zone)) + '</span><span class="ltr">' + esc(x.phone) + '</span></div></div>' +
-      '<span class="codeb" style="font-size:18px">' + esc(showCode(x.code)) + '</span></div>' +
-      '<div class="row"><span class="pill ' + (x.on ? 'ok' : 'off') + '">' + (x.on ? 'شغال' : 'موقوف') + '</span>' +
-      (x.online ? '<span class="pill ok">متصل الحين</span>' : '') + '</div>' +
+  renderSellerList();
+}
+var sOpen = {}, sQ = '', sS = '';
+function renderSellerList() {
+  var all = sellers.map(sellerView);
+  if (!all.length) { $('slist').innerHTML = '<div class="empty"><strong>ماكو بائعين</strong><p>أضف أول واحد من الفورم تحت.</p></div>'; if ($('scnt')) $('scnt').textContent = ''; return; }
+  var q = sQ.trim().toLowerCase();
+  var rows = all.filter(function (x) {
+    if (sS === 'online' && !x.online) return false;
+    if (sS === 'on' && !x.on) return false;
+    if (sS === 'off' && x.on) return false;
+    if (q && [x.name, x.phone, x.code, zoneName(x.zone)].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }).sort(function (x, y) {
+    if (x.online !== y.online) return x.online ? -1 : 1;
+    if (x.on !== y.on) return x.on ? -1 : 1;
+    return String(x.name || '').localeCompare(String(y.name || ''), 'ar');
+  });
+  var nOn = all.filter(function (x) { return x.online; }).length;
+  if ($('scnt')) $('scnt').textContent = 'عرض ' + ar(rows.length) + ' من ' + ar(all.length) + ' بائع · متصل الحين: ' + ar(nOn);
+  $('slist').innerHTML = (rows.length ? '' : '<div class="empty"><strong>ماكو نتائج</strong><p>غيّر البحث أو الفلتر.</p></div>') + rows.map(function (x) {
+    var open = !!sOpen[x.id] || sconfirm === x.id || (invite && invite.id === x.id);
+    var head = '<div class="row" data-act="stg" data-id="' + x.id + '" style="cursor:pointer;gap:8px"><div class="shop" style="flex:1;min-width:0;' + (open ? 'overflow-wrap:anywhere' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap') + '">' + esc(x.name) + '</div>' +
+      (x.online ? '<span class="pill ok">متصل الحين</span>' : '') + '<span class="pill ' + (x.on ? 'ok' : 'off') + '">' + (x.on ? 'شغال' : 'موقوف') + '</span></div>';
+    if (!open) return '<div class="card' + (x.on ? '' : ' dim') + '" style="padding-block:10px">' + head + '</div>';
+    return '<div class="card' + (x.on ? '' : ' dim') + '">' + head +
+      '<div class="meta"><span>' + esc(zoneName(x.zone)) + '</span><span class="ltr">' + esc(x.phone) + '</span></div>' +
+      '<div class="row"><span style="color:var(--ink-2);font-size:14px">كود الدخول</span><span class="codeb" style="font-size:18px">' + esc(showCode(x.code)) + '</span></div>' +
       '<div class="btns"><button class="btn-line" data-act="invite" data-id="' + x.id + '">رسالة الدعوة</button>' +
       '<button class="btn-line" data-act="stoggle" data-id="' + x.id + '">' + (x.on ? 'وقّف' : 'شغّل') + '</button>' +
       (sconfirm === x.id
@@ -869,6 +901,7 @@ function renderSellers() {
         : '<button class="btn-line" data-act="sask" data-id="' + x.id + '">احذف</button>') + '</div></div>';
   }).join('');
 }
+setInterval(function () { try { if (!$('v-sellers').hidden && !document.hidden) renderSellerList(); } catch (e) {} }, 30000);
 var REQKIND = { venue: 'صالة / كافتيريا', sales: 'محل بيع', services: 'مكتب / خدمات', debts: 'دفتر ديوني', grades: 'سجل درجات الطلاب' };
 function renderReq() {
   $('bd').hidden = !reqs.length;
@@ -964,6 +997,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'lk-share') { var lk = LINKS[+t.dataset.i]; if (navigator.share) { navigator.share({ title: lk.n, text: lk.n + ' — مصلاوي اون لاين', url: lk.u }).catch(function () {}); } else copyUrl(lk.u, t); return; }
   else if (a === 'tab') { showTab(t.dataset.tab); return; }
   else if (a === 'copy') { copyText(t.dataset.src, t); return; }
+  else if (a === 'stg') { sOpen[id] = !sOpen[id]; renderSellerList(); return; }
   else if (a === 'stoggle') {
     var s = sellers.filter(function (x) { return x.id === id; })[0];
     if (s) db.collection('sellers').doc(id).update(s.blocked ? { blocked: false } : { blocked: true, online: false }).catch(fail);
