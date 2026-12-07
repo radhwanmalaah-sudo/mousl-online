@@ -13,6 +13,7 @@ function applyTheme(color) {
   if (!el) { el = document.createElement('style'); el.id = 'themecss'; document.head.appendChild(el); }
   el.textContent = css;
   var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', light);
+  try { localStorage.setItem('mousl-themecss', JSON.stringify({ css: css, meta: light })); } catch (e) {}
 }
 
 function beep(kind) {
