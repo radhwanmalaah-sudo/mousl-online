@@ -176,7 +176,12 @@ function unlock() {
       if (pr && pr.then) pr.then(function () { AUD.pause(); }).catch(function () {});
     }
   } catch (e) {}
-  var h = document.getElementById('sndhint'); if (h) h.hidden = true;
+  /* لا نخفي التلميح وقت الضغط (يسبب انزياح الصفحة وضياع أول ضغطة)؛ نخفيه بعد ما تخلص الضغطة */
+  var h = document.getElementById('sndhint');
+  if (h && !h.hidden && !h._pend) {
+    h._pend = 1;
+    document.addEventListener('click', function f() { document.removeEventListener('click', f, true); setTimeout(function () { h.hidden = true; }, 0); }, true);
+  }
 }
 
 function uri(kind) {

@@ -100,7 +100,8 @@ h2 .n { background: var(--tea); color: var(--tea-ink); border-radius: 999px; min
 .timer { flex: none; font-family: var(--font-display); font-size: 22px; line-height: 1; color: var(--tea); background: var(--surface-2); border-radius: 12px; padding: 6px 10px; font-variant-numeric: tabular-nums; }
 .timer.low { background: var(--tea); color: var(--tea-ink); }
 .btns { display: flex; gap: 10px; }
-.btns .btn, .btns .btn-line { flex: 1; }
+.btns { flex-wrap: wrap; }
+.btns .btn, .btns .btn-line, .btns .btn-ok { flex: 1 1 28%; padding-inline: 8px; }
 .card.due { border-color: var(--tea); box-shadow: 0 0 0 2px var(--tea); }
 .stat.wide { grid-column: 1 / -1; }
 .btn { background: var(--tea); color: var(--tea-ink); border: 0; border-radius: 12px; padding: 11px 18px; font-weight: 600; }
@@ -153,6 +154,21 @@ h2 .n { background: var(--tea); color: var(--tea-ink); border-radius: 999px; min
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface-2); border-radius: 14px; padding: 4px; }
 .seg button { border: 0; background: transparent; border-radius: 10px; padding: 9px; font-weight: 500; color: var(--ink-2); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--tea); font-weight: 600; }
+.seg4, .seg3 { display: grid; gap: 4px; background: var(--surface-2); border-radius: 14px; padding: 4px; margin-bottom: 12px; }
+.seg4 { grid-template-columns: repeat(4, 1fr); } .seg3 { grid-template-columns: repeat(3, 1fr); }
+.seg4 button, .seg3 button { border: 0; background: transparent; border-radius: 10px; padding: 9px 4px; font-weight: 500; color: var(--ink-2); font-size: 13px; }
+.seg4 button[aria-pressed="true"], .seg3 button[aria-pressed="true"] { background: var(--surface); color: var(--tea); font-weight: 600; }
+.pill.warn { background: #FBE3DC; color: #8A2B14; }
+.cset { margin-top: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; }
+.cset .cs-t { font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+.cset .cs-b { display: flex; gap: 6px; }
+.cset button { flex: 1; border: 1px solid var(--line); background: transparent; border-radius: 10px; padding: 7px 0; font-weight: 500; }
+.cset button[aria-pressed="true"] { background: var(--tea); color: var(--tea-ink); border-color: var(--tea); font-weight: 600; }
+.note-box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 13px; color: var(--ink-2); line-height: 1.7; }
+.payf { display: grid; gap: 8px; }
+.x-del { border: 0; background: transparent; color: var(--ink-2); font-size: 14px; padding: 0 4px; }
+.card.paidup { opacity: .7; }
+.card .in { width: 100%; box-sizing: border-box; }
 .gform { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 12px; }
 .gform label.fl { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
 .in { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; }
@@ -240,6 +256,7 @@ h2 .n { background: var(--tea); color: var(--tea-ink); border-radius: 999px; min
     <div id="incoming"></div>
     <div id="collect"></div>
     <div id="active"></div>
+    <div class="cset" id="cset"></div>
     <button class="btn-line test" data-act="test" style="margin-top:8px">جرّب الصوت</button>
     <p class="demo-note">إذا ما سمعت شي: تأكد الجوال مو على صامت وارفع صوت الوسائط.</p>
     <div class="instbox" id="instbox"><button class="btn-line" data-act="install">ثبّت التطبيق على الشاشة الرئيسية</button><p class="hint" id="instmsg"></p></div>
@@ -254,7 +271,7 @@ h2 .n { background: var(--tea); color: var(--tea-ink); border-radius: 999px; min
     <button class="tab" id="t-orders" data-tab="orders" aria-current="page"><svg class="ico"><use href="#i-inbox"/></svg>الطلبات<span class="badge" id="badge" hidden></span></button>
     <button class="tab" id="t-menu" data-tab="menu"><svg class="ico"><use href="#i-glass"/></svg>منتجاتي</button>
     <button class="tab" id="t-share" data-tab="share"><svg class="ico"><use href="#i-share"/></svg>إعلاني</button>
-    <button class="tab" id="t-today" data-tab="today"><svg class="ico"><use href="#i-sum"/></svg>اليوم</button>
+    <button class="tab" id="t-today" data-tab="today"><svg class="ico"><use href="#i-sum"/></svg>حسابي</button>
   </div></nav>
 
   <div class="gate" id="gate" hidden>
@@ -367,7 +384,6 @@ document.documentElement.dir = 'rtl';
 document.documentElement.lang = 'ar';
 
 var ORDER_WAIT = 150000;          /* ms a customer waits before his request is cancelled */
-var COLLECT_AFTER = 20 * 60000;   /* ms after delivery before the "go collect the glasses" alert */
 var CUSTOMER_LINK = 'https://mosulonline.com/';
 var SND_KEY = 'chaychi-seller-snd', SND_TEST = 'new';
 var PATTERNS = {
@@ -421,8 +437,6 @@ function allOrders() { return Object.keys(omap).map(function (k) { return omap[k
 function list(st) { return allOrders().filter(function (o) { return o.status === st; }); }
 function incoming() { return list('new').filter(function (o) { return now() - o.createdAt < ORDER_WAIT + 10000; }); }
 function secsLeft(o) { return Math.max(0, Math.ceil((o.createdAt + ORDER_WAIT - now()) / 1000)); }
-function isDue(o) { return o.status === 'delivered' && (o.collectCalled || now() - (o.deliveredAt || o.statusAt) >= COLLECT_AFTER); }
-function dueCount() { return allOrders().filter(isDue).length; }
 function clock(t) { var d = new Date(t); return ar(('0' + d.getHours()).slice(-2)) + ':' + ar(('0' + d.getMinutes()).slice(-2)); }
 function fmt(sec) { return ar(Math.floor(sec / 60)) + ':' + ar(('0' + (sec % 60)).slice(-2)); }
 function num(n) { return ar(String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')).replace(/,/g, '٬'); }
@@ -464,12 +478,14 @@ function renderIncoming() {
     html += '<div class="empty">' + glass() + '<strong>' + (online ? 'ننتظر طلب جديد' : 'أنت مو متاح') + '</strong><p>' +
       (online ? 'أول ما أحد يطلب منك يطلع هنا.' : 'شغّل الاستقبال حتى توصلك الطلبات.') + '</p></div>';
   } else {
+    inc = inc.slice().sort(function (a, b) { return (trustedOf(b) ? 1 : 0) - (trustedOf(a) ? 1 : 0) || a.createdAt - b.createdAt; });
     html += '<div class="cards">' + inc.map(function (o) {
       var s = secsLeft(o);
-      return '<div class="card"><div class="row"><div><div class="where" data-w="' + o.id + '"></div>' + mapLink(o) + phoneLink(o) + payPill(o) + '</div>' +
+      return '<div class="card"><div class="row"><div><div class="where" data-w="' + o.id + '"></div>' + mapLink(o) + phoneLink(o) + payPill(o) + trustPill(o) + '</div>' +
         '<div class="timer' + (s <= 10 ? ' low' : '') + '" data-t="' + o.id + '">' + ar(s) + '</div></div>' +
         linesHtml(o) + '<div class="row tot"><span>المجموع</span><span>' + money(o.total) + '</span></div>' +
-        '<div class="btns"><button class="btn" data-act="accept" data-id="' + o.id + '">اقبل</button>' +
+        '<div class="btns"><button class="btn" data-act="acceptgo" data-id="' + o.id + '">اقبل وطلعت</button>' +
+        '<button class="btn-line" data-act="accept" data-id="' + o.id + '">اقبل فقط</button>' +
         '<button class="btn-line" data-act="reject" data-id="' + o.id + '">ارفض</button></div></div>';
     }).join('') + '</div>';
   }
@@ -481,7 +497,7 @@ function renderActive() {
   if (!act.length) { $('active').innerHTML = ''; return; }
   $('active').innerHTML = '<h2>طلباتك الحالية<span class="n">' + ar(act.length) + '</span></h2><div class="cards">' + act.map(function (o) {
     var onway = o.status === 'onway';
-    return '<div class="card"><div class="row"><div><div class="where" data-a="' + o.id + '"></div>' + mapLink(o) + phoneLink(o) + payPill(o) + '</div>' +
+    return '<div class="card"><div class="row"><div><div class="where" data-a="' + o.id + '"></div>' + mapLink(o) + phoneLink(o) + payPill(o) + trustPill(o) + '</div>' +
       '<span class="pill ' + (onway ? 'ok' : 'busy') + '">' + (onway ? 'بالطريق' : 'جاهز تطلع') + '</span></div>' +
       linesHtml(o) + '<div class="row tot"><span>المجموع</span><span>' + money(o.total) + '</span></div>' +
       '<div class="btns">' + (onway
@@ -491,19 +507,26 @@ function renderActive() {
   act.forEach(function (o) { var el = document.querySelector('[data-a="' + o.id + '"]'); if (el) el.textContent = o.loc; });
 }
 function renderCollect() {
-  var col = list('delivered');
+  var col = collectList();
   if (!col.length) { $('collect').innerHTML = ''; return; }
-  $('collect').innerHTML = '<h2>استلام المبلغ<span class="n">' + ar(col.length) + '</span></h2><div class="cards">' + col.map(function (o) {
-    var due = isDue(o), left = Math.max(0, Math.ceil(((o.deliveredAt || o.statusAt) + COLLECT_AFTER - now()) / 1000));
-    return '<div class="card' + (due ? ' due' : '') + '"><div class="row"><div><div class="where" data-c="' + o.id + '"></div>' + mapLink(o) + phoneLink(o) +
-      '<div class="meta">لمّ ' + ar(o.qty) + ' واستلم ' + money(o.total) + (o.collectCalled ? ' · الزبون ناداك' : '') + '</div></div>' +
-      (due ? '<span class="pill busy">حان وقت اللمّ</span>' : '<div class="timer" data-cd="' + o.id + '">' + fmt(left) + '</div>') + '</div>' +
-      '<div class="btns"><button class="btn-ok" data-act="collected" data-id="' + o.id + '">لمّيت واستلمت المبلغ</button>' +
-      '<button class="btn-line" data-act="noshow" data-id="' + o.id + '">ما لقيت الزبون</button></div></div>';
+  var dbo = debtOrderIds();
+  $('collect').innerHTML = '<h2>🍵 لمّ الاستكانات / استلام المبلغ<span class="n">' + ar(col.length) + '</span></h2><div class="cards">' + col.map(function (o) {
+    var due = isDue(o), left = Math.max(0, Math.ceil((collectAt(o) - now()) / 1000)), later = o.status === 'delivered';
+    var btns = later
+      ? '<div class="btns"><button class="btn-ok" data-act="collected" data-id="' + o.id + '">لمّيت واستلمت المبلغ</button></div>' +
+        '<div class="btns"><button class="btn-line" data-act="todebt" data-id="' + o.id + '">' + (dbo[o.id] ? 'مسجّل دين ✓' : 'سجّلها دين') + '</button>' +
+        '<button class="btn-line" data-act="noshow" data-id="' + o.id + '">ما لقيت الزبون</button>' +
+        '<button class="btn-line" data-act="snooze" data-id="' + o.id + '">أجّل ٥ د</button></div>'
+      : '<div class="btns"><button class="btn-ok" data-act="glassdone" data-id="' + o.id + '">لمّيت الاستكانات</button>' +
+        '<button class="btn-line" data-act="snooze" data-id="' + o.id + '">أجّل ٥ د</button></div>';
+    return '<div class="card' + (due ? ' due' : '') + '"><div class="row"><div><div class="where" data-c="' + o.id + '"></div>' + mapLink(o) + phoneLink(o) + trustPill(o) +
+      '<div class="meta">لمّ ' + ar(o.qty) + (later ? ' واستلم ' + money(o.total) : ' (المبلغ انستلم ✓)') + (o.collectCalled && later ? ' · الزبون ناداك' : '') + '</div></div>' +
+      (due ? '<span class="pill busy">حان وقت اللمّ</span>' : '<div class="timer" data-cd="' + o.id + '">' + fmt(left) + '</div>') + '</div>' + btns +
+      (trustedOf(o) ? '' : '<div class="btns"><button class="btn-line" data-act="trust" data-id="' + o.id + '">➕ أضفه للموثوقين</button></div>') + '</div>';
   }).join('') + '</div>';
   col.forEach(function (o) { var el = document.querySelector('[data-c="' + o.id + '"]'); if (el) el.textContent = o.loc; });
 }
-function renderToday() {
+function todayHtml() {
   var today = dayKey();
   var mine = allOrders().filter(function (o) { return o.day === today; });
   var done = mine.filter(function (o) { return o.status === 'paid'; }), unpaid = mine.filter(function (o) { return o.status === 'unpaid'; });
@@ -511,6 +534,7 @@ function renderToday() {
   var missed = mine.filter(function (o) { return o.status === 'cancelled' && o.statusAt - o.createdAt >= ORDER_WAIT - 1000; }).length;
   var sum = done.reduce(function (t, o) { return t + o.total; }, 0);
   var owed = wait.reduce(function (t, o) { return t + o.total; }, 0);
+  var dbo = debtOrderIds();
   var rows = mine.filter(function (o) { return o.status === 'paid' || o.status === 'unpaid'; });
   var html = '<div class="stats"><div class="stat"><span>طلبات خلصت</span><b>' + ar(done.length) + '</b></div>' +
     '<div class="stat"><span>مبلغ استلمته</span><b>' + num(sum) + '<small>د.ع</small></b></div>' +
@@ -521,12 +545,15 @@ function renderToday() {
     html += '<div class="empty">' + glass() + '<strong>ماكو طلبات خالصة</strong><p>أول طلب تسلّمه وتستلم مبلغه يظهر هنا.</p></div>';
   } else {
     html += '<div class="hist">' + rows.slice().reverse().map(function (o) {
-      return '<div class="card"><div><div class="where" data-h="' + o.id + '"></div><div class="meta">' + clock(o.statusAt) + ' · ' + ar(o.qty) + ' مشروب</div></div>' +
-        '<div class="tot">' + (o.status === 'unpaid' ? '<span class="pill busy">ما دفع</span>' : money(o.total)) + '</div></div>';
+      var un = o.status === 'unpaid', hasD = !!dbo[o.id];
+      return '<div class="card"><div><div class="where">' + esc(o.loc || '') + '</div><div class="meta">' + clock(o.statusAt) + ' · ' + ar(o.qty) + ' مشروب</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
+        (un ? (hasD ? '<span class="pill ok">مسجّل كدين ✓</span>' : '<button type="button" class="btn-line" data-act="todebt" data-id="' + o.id + '" style="padding:4px 10px;font-size:13px">سجّلها دين</button>') : '') +
+        (trustedOf(o) ? '<span class="pill ok">✅ موثوق</span>' : '<button type="button" class="btn-line" data-act="trust" data-id="' + o.id + '" style="padding:4px 10px;font-size:13px">➕ موثوق</button>') + '</div></div>' +
+        '<div class="tot">' + (un ? '<span class="pill busy">ما دفع</span>' : money(o.total)) + '</div></div>';
     }).join('') + '</div>';
   }
-  $('v-today').innerHTML = html;
-  rows.forEach(function (o) { var el = document.querySelector('[data-h="' + o.id + '"]'); if (el) el.textContent = o.loc; });
+  return html;
 }
 function renderMenu() {
   var ids = enabledIds(), menu = (prof && prof.menu) || {}, items = menuItems(menu);
@@ -581,7 +608,7 @@ function addCustom(e) {
 function delCustom(id) { var menu = Object.assign({}, prof.menu || {}); delete menu[id]; saveMenu(menu); }
 function renderAll() {
   if (!prof) return;
-  renderAvail(); renderIncoming(); renderCollect(); renderActive(); renderToday(); renderMenu();
+  renderAvail(); renderIncoming(); renderCollect(); renderActive(); renderAccount(); renderMenu(); renderCset();
   $('badge').hidden = incoming().length + dueCount() === 0;
   checkAlerts();
 }
@@ -598,6 +625,7 @@ function go(t) {
     $('t-' + k).setAttribute('aria-current', t === k ? 'page' : 'false');
   });
   if (t === 'share') renderShare();
+  if (t === 'today') { acctDirty = false; renderAccount(); }
   window.scrollTo(0, 0);
 }
 
@@ -658,6 +686,17 @@ function listenOrders() {
       showErr(errText(e) || 'ما كدرت أقرأ الطلبات');
     });
 }
+function listenAcct() {
+  if (unsubTrust) { unsubTrust(); unsubTrust = null; }
+  if (unsubDebts) { unsubDebts(); unsubDebts = null; }
+  tmap = {}; dmap = {}; repOrders = null;
+  unsubTrust = db.collection('sellerTrust').where('sid', '==', sid).onSnapshot(function (s) {
+    tmap = {}; s.forEach(function (d) { tmap[d.id] = d.data(); }); renderAll();
+  }, function () {});
+  unsubDebts = db.collection('sellerDebts').where('sid', '==', sid).onSnapshot(function (s) {
+    dmap = {}; s.forEach(function (d) { dmap[d.id] = d.data(); }); renderAll();
+  }, function () {});
+}
 function startSession(id) {
   sid = id;
   try { localStorage.setItem('chaychi-seller-sid', sid); } catch (e) {}
@@ -669,14 +708,14 @@ function startSession(id) {
     var first = !prof;
     prof = snap.data();
     $('me').textContent = prof.name + ' · ' + zoneName(prof.zone);
-    if (first) { online = false; listenOrders(); if (prof.online && (now() - (prof.hb || 0)) < HB_FRESH) { online = true; hbTimer = setInterval(beat, 60000); startGeo(); keepAwake(); } }
+    if (first) { online = false; listenOrders(); listenAcct(); if (prof.online && (now() - (prof.hb || 0)) < HB_FRESH) { online = true; hbTimer = setInterval(beat, 60000); startGeo(); keepAwake(); } }
     renderAll(); if (tab === 'share') renderShare();
   }, function (e) { logout(errText(e)); });
 }
 function logout(msg) {
   if (sid && prof) { try { db.collection('sellers').doc(sid).update({ online: false }).catch(function () {}); } catch (e) {} }
-  [unsubProf, unsubOpen, unsubDay].forEach(function (u) { if (u) u(); });
-  unsubProf = unsubOpen = unsubDay = null;
+  [unsubProf, unsubOpen, unsubDay, unsubTrust, unsubDebts].forEach(function (u) { if (u) u(); });
+  unsubProf = unsubOpen = unsubDay = unsubTrust = unsubDebts = null; tmap = {}; dmap = {}; repOrders = null;
   clearInterval(hbTimer); stopGeo();
   sid = null; prof = null; online = false; omap = {};
   try { localStorage.removeItem('chaychi-seller-sid'); } catch (e) {}
@@ -815,6 +854,402 @@ $('f-join').addEventListener('submit', function (e) {
   }).catch(function (x) { $('e-join').textContent = errText(x); });
 });
 
+/* ================= #51: لمّ الاستكانات (مدة قابلة للاختيار + تأجيل) ================= */
+var COLLECT_KEY = 'chaychi-collect-min';
+function collectMin() {
+  var v = 10;
+  try { v = Number(localStorage.getItem(COLLECT_KEY)) || 10; } catch (e) {}
+  return [5, 10, 15, 20].indexOf(v) >= 0 ? v : 10;
+}
+function renderCset() {
+  var el = $('cset'); if (!el) return;
+  var cur = collectMin();
+  el.innerHTML = '<div class="cs-t">⏱ بعد التسليم نذكّرك تلمّ الاستكانات بعد:</div><div class="cs-b">' +
+    [5, 10, 15, 20].map(function (m) {
+      return '<button type="button" data-act="cmin" data-m="' + m + '" aria-pressed="' + (m === cur) + '">' + ar(m) + ' د</button>';
+    }).join('') + '</div>';
+}
+function inCollect(o) { return o.status === 'delivered' || (o.status === 'paid' && o.glasses === 'pending'); }
+function collectAt(o) { return Number(o.collectAt) || ((o.deliveredAt || o.statusAt || 0) + collectMin() * 60000); }
+function collectList() { return allOrders().filter(inCollect).sort(function (a, b) { return collectAt(a) - collectAt(b); }); }
+function isDue(o) { return inCollect(o) && ((o.status === 'delivered' && !!o.collectCalled) || now() >= collectAt(o)); }
+function dueCount() { return allOrders().filter(isDue).length; }
+
+/* ================= #48: الزبائن الموثوقين ================= */
+var tmap = {}, dmap = {}, unsubTrust = null, unsubDebts = null;
+function trustedOf(o) {
+  var ph = o.phone && o.phone !== 'none' ? normPhone(o.phone) : '';
+  return Object.keys(tmap).some(function (k) {
+    var t = tmap[k];
+    return (ph && t.phone && normPhone(t.phone) === ph) || (o.customerUid && t.uid && t.uid === o.customerUid);
+  });
+}
+function trustPill(o) {
+  var bal = custBalance(o);
+  return '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">' +
+    (trustedOf(o) ? '<span class="pill ok">✅ زبون موثوق</span>' : '<span class="pill warn">⚠️ غير موثوق</span>') +
+    (bal > 0 ? '<span class="pill busy">💳 عليه دين ' + money(bal) + '</span>' : '') + '</div>';
+}
+function addTrust(o) {
+  if (!sid || trustedOf(o)) return;
+  var nm = prompt('اسم الزبون (اختياري):', '');
+  if (nm === null) return;
+  var d = {
+    sid: sid, phone: o.phone && o.phone !== 'none' ? (normPhone(o.phone) || '') : '', uid: o.customerUid || '',
+    name: String(nm || '').trim().slice(0, 60), note: String(o.loc || '').slice(0, 80), createdAt: now()
+  };
+  db.collection('sellerTrust').add(d).catch(function (e) { showErr(errText(e)); });
+}
+
+/* ================= #50: الديون ================= */
+function amt(v) {
+  var s = String(v == null ? '' : v).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[٬,\s]/g, '');
+  var n = Number(s);
+  return isNaN(n) ? 0 : Math.round(n);
+}
+function dKey(phone, name) {
+  var p = normPhone(phone);
+  return p ? p : 'n:' + String(name || '').trim().toLowerCase().slice(0, 40);
+}
+function debtBook() {
+  var g = {};
+  Object.keys(dmap).map(function (id) { var e = dmap[id]; e.id = id; return e; })
+    .sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); })
+    .forEach(function (e) {
+      var k = e.key || dKey(e.phone, e.name);
+      var x = g[k] || (g[k] = { key: k, name: '', phone: '', debt: 0, paid: 0, last: 0, entries: [] });
+      if (e.name) x.name = e.name;
+      if (e.phone) x.phone = e.phone;
+      if (e.kind === 'pay') x.paid += Number(e.amount) || 0; else x.debt += Number(e.amount) || 0;
+      x.last = Math.max(x.last, e.createdAt || 0);
+      x.entries.push(e);
+    });
+  return Object.keys(g).map(function (k) { var x = g[k]; x.bal = x.debt - x.paid; x.entries.reverse(); return x; });
+}
+function custBalance(o) {
+  var ph = o.phone && o.phone !== 'none' ? normPhone(o.phone) : '';
+  if (!ph) return 0;
+  var t = 0;
+  Object.keys(dmap).forEach(function (id) {
+    var e = dmap[id];
+    if ((e.key || dKey(e.phone, e.name)) === ph) t += (e.kind === 'pay' ? -1 : 1) * (Number(e.amount) || 0);
+  });
+  return t;
+}
+function debtOrderIds() {
+  var m = {};
+  Object.keys(dmap).forEach(function (id) { if (dmap[id].orderId) m[dmap[id].orderId] = 1; });
+  return m;
+}
+function addEntry(f) {
+  var d = {
+    sid: sid, key: dKey(f.phone, f.name), name: String(f.name || '').trim().slice(0, 60), phone: normPhone(f.phone) || '',
+    kind: f.kind, amount: Math.round(f.amount), method: f.method || '', note: String(f.note || '').slice(0, 120),
+    orderId: f.orderId || '', createdAt: now(), day: dayKey()
+  };
+  return db.collection('sellerDebts').add(d);
+}
+function orderToDebt(id) {
+  var o = omap[id]; if (!o || !sid) return;
+  if (debtOrderIds()[id]) return;
+  var nm = prompt('اسم الزبون (يظهر بدفتر الديون):', String(o.loc || '').slice(0, 40));
+  if (nm === null) return;
+  nm = String(nm).trim();
+  if (!nm && !normPhone(o.phone)) { alert('اكتب اسم الزبون.'); return; }
+  addEntry({ name: nm || o.phone, phone: o.phone, kind: 'debt', amount: o.total, note: 'طلب بدون دفع', orderId: id })
+    .then(function () {
+      if (o.status === 'delivered') { var pt = { status: 'unpaid', open: false }; if (o.glasses) pt.glasses = 'done'; return setOrder(id, pt); }
+    }).catch(function (e) { showErr(errText(e)); });
+}
+
+/* ---------- حسابي: تبويبات فرعية ---------- */
+var acct = 'today', dOpen = {}, dShowPaid = false, dFormOpen = false, dPayOpen = {}, dQ = '';
+var repP = 'today', repOrders = null, repAt = 0, repBusy = false, repErr = '';
+var acctDirty = false;
+function acctTyping() {
+  var a = document.activeElement;
+  return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && $('v-today') && $('v-today').contains(a));
+}
+function renderAccount() {
+  if (!prof) return;
+  if (acctTyping()) { acctDirty = true; return; }
+  var tabs = [['today', 'اليوم'], ['report', 'التقرير'], ['debts', 'الديون'], ['trust', 'الموثوقين']];
+  var html = '<div class="seg4" role="group" aria-label="الحساب">' + tabs.map(function (t) {
+    return '<button type="button" data-act="acct" data-v="' + t[0] + '" aria-pressed="' + (acct === t[0]) + '">' + t[1] + '</button>';
+  }).join('') + '</div>';
+  if (acct === 'report') html += reportHtml();
+  else if (acct === 'debts') html += debtsHtml();
+  else if (acct === 'trust') html += trustHtml();
+  else html += todayHtml();
+  $('v-today').innerHTML = html;
+  if (acct === 'report' && repOrders === null && !repBusy) loadReport(false);
+}
+document.addEventListener('focusout', function () {
+  if (!acctDirty) return;
+  setTimeout(function () { if (acctDirty && !acctTyping()) { acctDirty = false; renderAccount(); } }, 450);
+});
+
+function trustHtml() {
+  var rows = Object.keys(tmap).map(function (id) { var t = tmap[id]; t.id = id; return t; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+  var h = '<div class="note-box">الزبون الموثوق يظهر طلبه بعلامة ✅ ويجي فوق الباقي. طلبات غير الموثوقين تبقى توصلك بعلامة ⚠️ وانت تقرر تقبلها أو لا. تقدر تضيف زبون بعد أول طلب ينتهي، أو من هنا.</div>' +
+    '<div class="card" style="margin-top:10px"><b>إضافة زبون موثوق</b>' +
+    '<input class="in" id="tr-name" maxlength="60" placeholder="الاسم (اختياري)" autocomplete="off">' +
+    '<input class="in" id="tr-phone" inputmode="tel" maxlength="14" placeholder="رقم الجوال 07701234567" autocomplete="off" style="direction:ltr;text-align:end">' +
+    '<p class="gerr" id="tr-err" role="alert"></p><button class="btn" type="button" data-act="tadd">أضف</button></div>' +
+    '<h2>زبائنك الموثوقين<span class="n">' + ar(rows.length) + '</span></h2>';
+  if (!rows.length) return h + '<div class="empty"><strong>ماكو موثوقين بعد</strong><p>بعد ما ينتهي طلب زبون تضغط "➕ موثوق" وينحفظ هنا.</p></div>';
+  return h + '<div class="hist">' + rows.map(function (t) {
+    return '<div class="card"><div><div class="where">' + esc(t.name || t.phone || 'زبون') + '</div><div class="meta">' + (t.phone ? '<a href="tel:' + esc(t.phone) + '" style="color:var(--tea)">' + esc(t.phone) + '</a> · ' : '') + esc(t.note || '') + '</div></div>' +
+      '<button class="btn-line" type="button" data-act="tdel" data-id="' + esc(t.id) + '">إزالة</button></div>';
+  }).join('') + '</div>';
+}
+
+function debtsHtml() {
+  var book = debtBook(), totalBal = 0, nOpen = 0;
+  book.forEach(function (x) { if (x.bal > 0) { totalBal += x.bal; nOpen++; } });
+  var q = dQ.trim().toLowerCase();
+  var list = book.filter(function (x) { return (dShowPaid || x.bal > 0) && (!q || (x.name + ' ' + x.phone).toLowerCase().indexOf(q) >= 0); })
+    .sort(function (a, b) { return (b.bal > 0) - (a.bal > 0) || b.bal - a.bal || b.last - a.last; });
+  var h = '<div class="stats"><div class="stat"><span>زبائن عليهم دين</span><b>' + ar(nOpen) + '</b></div>' +
+    '<div class="stat"><span>مجموع الديون</span><b>' + num(totalBal) + '<small>د.ع</small></b></div></div>' +
+    '<div style="display:flex;gap:8px;margin:12px 0 8px"><button class="btn" type="button" data-act="dnew" style="flex:1">' + (dFormOpen ? 'إغلاق' : '＋ دين جديد') + '</button>' +
+    '<button class="btn-line" type="button" data-act="dshow">' + (dShowPaid ? 'إخفاء المسدّدين' : 'إظهار المسدّدين') + '</button></div>';
+  if (dFormOpen) {
+    h += '<div class="card" style="margin-bottom:10px"><b>دين جديد</b>' +
+      '<input class="in" id="dn-name" maxlength="60" placeholder="اسم الزبون" autocomplete="off">' +
+      '<input class="in" id="dn-phone" inputmode="tel" maxlength="14" placeholder="الجوال (اختياري)" autocomplete="off" style="direction:ltr;text-align:end">' +
+      '<input class="in" id="dn-amt" inputmode="numeric" maxlength="12" placeholder="المبلغ" autocomplete="off" style="direction:ltr;text-align:end">' +
+      '<input class="in" id="dn-note" maxlength="120" placeholder="ملاحظة (اختياري)" autocomplete="off">' +
+      '<p class="gerr" id="dn-err" role="alert"></p><button class="btn" type="button" data-act="dsave">سجّل الدين</button></div>';
+  }
+  if (book.length > 4) h += '<input class="in" id="d-q" placeholder="ابحث بالاسم أو الرقم" value="' + esc(dQ) + '" style="margin-bottom:8px" autocomplete="off">';
+  if (!list.length) return h + '<div class="empty"><strong>' + (book.length ? 'ماكو ديون مفتوحة' : 'ماكو ديون') + '</strong><p>' + (book.length ? 'كل الزبائن مسدّدين.' : 'سجّل دين من الزر فوق، أو من طلب "ما دفع".') + '</p></div>';
+  h += '<div class="cards">' + list.map(function (x) {
+    var open = !!dOpen[x.key];
+    var s = '<div class="card' + (x.bal > 0 ? '' : ' paidup') + '"><div class="row" data-act="dopen" data-k="' + esc(x.key) + '" role="button" tabindex="0" style="cursor:pointer"><div style="min-width:0"><div class="where">' + esc(x.name || x.phone || 'زبون') + '</div>' +
+      '<div class="meta">' + (x.phone ? esc(x.phone) + ' · ' : '') + 'آخر حركة ' + esc(clock(x.last)) + '</div></div>' +
+      '<div class="tot" style="white-space:nowrap">' + (x.bal > 0 ? money(x.bal) : '<span class="pill ok">مسدّد</span>') + '</div></div>';
+    if (open) {
+      s += '<ul class="lines">' + x.entries.slice(0, 30).map(function (e) {
+        var d = new Date(e.createdAt || 0);
+        return '<li><span>' + (e.kind === 'pay' ? '✅ تسديد' + (e.method === 'electronic' ? ' إلكتروني' : ' نقد') : '🔺 دين') + (e.note ? ' · ' + esc(e.note) : '') + ' <small style="color:var(--ink-2)">' + ar(d.getDate()) + '/' + ar(d.getMonth() + 1) + '</small></span>' +
+          '<span>' + money(e.amount) + ' <button type="button" class="x-del" data-act="ddel" data-id="' + esc(e.id) + '" aria-label="حذف الحركة">✕</button></span></li>';
+      }).join('') + '</ul>';
+      if (x.bal > 0) {
+        if (dPayOpen[x.key]) {
+          s += '<div class="payf"><input class="in" id="dp-amt" inputmode="numeric" value="' + x.bal + '" style="direction:ltr;text-align:end">' +
+            '<div class="seg"><button type="button" data-act="dpm" data-m="cash" aria-pressed="true" id="dp-cash">نقد</button><button type="button" data-act="dpm" data-m="electronic" aria-pressed="false" id="dp-el">إلكتروني</button></div>' +
+            '<p class="gerr" id="dp-err" role="alert"></p>' +
+            '<div class="btns"><button class="btn-ok" type="button" data-act="dpaysave" data-k="' + esc(x.key) + '">سجّل التسديد</button><button class="btn-line" type="button" data-act="dpay" data-k="' + esc(x.key) + '">إلغاء</button></div></div>';
+        } else {
+          s += '<div class="btns"><button class="btn-ok" type="button" data-act="dpay" data-k="' + esc(x.key) + '">تسديد</button></div>';
+        }
+      }
+    }
+    return s + '</div>';
+  }).join('') + '</div>';
+  return h;
+}
+
+/* ---------- التقرير ---------- */
+function repRange(p) {
+  var n = p === 'today' ? 1 : (p === 'week' ? 7 : 30), d = new Date();
+  d.setHours(0, 0, 0, 0);
+  var start = d.getTime() - (n - 1) * 86400000;
+  return { n: n, start: start, end: start + n * 86400000 };
+}
+function repCompute(p) {
+  var R = repRange(p);
+  var orders = (repOrders || []).filter(function (o) { return o.createdAt >= R.start && o.createdAt < R.end; });
+  var st = { total: orders.length, done: 0, rev: 0, owed: 0, unpaid: 0, missed: 0, cancelled: 0, rejected: 0, pending: 0, newDebt: 0, paidDebt: 0, debtN: 0 };
+  var days = {}, prods = {};
+  for (var i = 0; i < R.n; i++) { var dk0 = dayKey(R.start + i * 86400000); days[dk0] = { day: dk0, n: 0, rev: 0, debt: 0 }; }
+  orders.forEach(function (o) {
+    var dk = dayKey(o.createdAt), d = days[dk] || (days[dk] = { day: dk, n: 0, rev: 0, debt: 0 });
+    var s = o.status;
+    if (s === 'paid' || s === 'delivered' || s === 'unpaid') {
+      st.done++; d.n++;
+      if (s === 'paid') { st.rev += o.total; d.rev += o.total; } else if (s === 'delivered') st.owed += o.total; else st.unpaid++;
+      (o.lines || []).forEach(function (l) {
+        var k = l.n || '؟', x = prods[k] || (prods[k] = { n: k, q: 0, v: 0 });
+        x.q += l.q || 0; x.v += (l.q || 0) * (l.p || 0);
+      });
+    } else if (s === 'rejected') st.rejected++;
+    else if (s === 'cancelled') { if ((o.statusAt || 0) - o.createdAt >= ORDER_WAIT - 1000) st.missed++; else st.cancelled++; }
+    else st.pending++;
+  });
+  Object.keys(dmap).forEach(function (id) {
+    var e = dmap[id];
+    if ((e.createdAt || 0) < R.start || (e.createdAt || 0) >= R.end) return;
+    var dk = e.day || dayKey(e.createdAt), d = days[dk] || (days[dk] = { day: dk, n: 0, rev: 0, debt: 0 });
+    if (e.kind === 'pay') st.paidDebt += Number(e.amount) || 0; else { st.newDebt += Number(e.amount) || 0; st.debtN++; d.debt += Number(e.amount) || 0; }
+  });
+  var left = 0;
+  debtBook().forEach(function (x) { if (x.bal > 0) left += x.bal; });
+  return {
+    R: R, st: st, left: left,
+    days: Object.keys(days).sort().map(function (k) { return days[k]; }),
+    prods: Object.keys(prods).map(function (k) { return prods[k]; }).sort(function (a, b) { return b.q - a.q; })
+  };
+}
+function loadReport(force) {
+  if (!sid || repBusy) return;
+  if (!force && repOrders && now() - repAt < 60000) return;
+  repBusy = true; repErr = '';
+  db.collection('orders').where('sellerId', '==', sid).limit(1000).get().then(function (snap) {
+    repOrders = [];
+    snap.forEach(function (d) { var x = d.data(); x.id = d.id; repOrders.push(x); });
+    repAt = now(); repBusy = false; renderAccount();
+  }, function (e) { repBusy = false; repErr = errText(e) || 'ما كدرت أحمّل التقرير'; if (repOrders === null) repOrders = []; renderAccount(); });
+}
+function reportHtml() {
+  var h = '<div class="seg3" role="group">' + [['today', 'اليوم'], ['week', 'آخر ٧ أيام'], ['month', 'آخر ٣٠ يوم']].map(function (t) {
+    return '<button type="button" data-act="rep" data-p="' + t[0] + '" aria-pressed="' + (repP === t[0]) + '">' + t[1] + '</button>';
+  }).join('') + '</div>';
+  if (repOrders === null) return h + '<div class="empty"><strong>جاري تحميل التقرير...</strong></div>';
+  var c = repCompute(repP), s = c.st;
+  h += '<div class="stats"><div class="stat"><span>طلبات خلصت</span><b>' + ar(s.done) + '</b></div>' +
+    '<div class="stat"><span>مبلغ استلمته</span><b>' + num(s.rev) + '<small>د.ع</small></b></div>' +
+    '<div class="stat"><span>ديون جديدة</span><b>' + num(s.newDebt) + '<small>د.ع</small></b></div>' +
+    '<div class="stat"><span>مسدّد من الديون</span><b>' + num(s.paidDebt) + '<small>د.ع</small></b></div>' +
+    '<div class="stat wide"><span>باقي ديون عند الزبائن (الإجمالي الحالي)</span><b>' + num(c.left) + '<small>د.ع</small></b></div></div>' +
+    '<div class="missed">وصلك ' + ar(s.total) + ' طلب' + (s.owed ? ' · بانتظار استلام مبلغ ' + money(s.owed) : '') + (s.unpaid ? ' · ' + ar(s.unpaid) + ' ما دفعوا' : '') +
+    (s.missed ? ' · فاتتك ' + ar(s.missed) : '') + (s.cancelled ? ' · ' + ar(s.cancelled) + ' الغاها الزبون' : '') + (s.rejected ? ' · ' + ar(s.rejected) + ' رفضتها' : '') + '</div>';
+  if (c.prods.length) {
+    h += '<h2>الأكثر مبيعاً</h2><div class="hist">' + c.prods.slice(0, 5).map(function (x) {
+      return '<div class="card"><div class="where">' + esc(x.n) + '</div><div class="tot">' + ar(x.q) + ' × · ' + money(x.v) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  if (repP !== 'today') {
+    h += '<h2>حسب اليوم</h2><div class="hist">' + c.days.slice().reverse().map(function (d) {
+      var p = d.day.split('-');
+      return '<div class="card"><div><div class="where">' + ar(Number(p[2])) + '/' + ar(Number(p[1])) + '</div><div class="meta">' + ar(d.n) + ' طلب' + (d.debt ? ' · دين ' + money(d.debt) : '') + '</div></div><div class="tot">' + money(d.rev) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  h += '<div class="btns" style="margin-top:12px"><button class="btn" type="button" data-act="repx">📥 تصدير Excel</button><button class="btn-line" type="button" data-act="repre">' + (repBusy ? 'جاري التحديث...' : 'تحديث') + '</button></div>' +
+    (repErr ? '<p class="gerr">' + esc(repErr) + '</p>' : '') +
+    '<p class="demo-note">يعتمد على آخر ١٬٠٠٠ طلب. آخر تحديث ' + (repAt ? clock(repAt) : '') + '</p>';
+  return h;
+}
+/* ---------- Excel (.xlsx) حقيقي بدون مكتبات ---------- */
+var CRC_T = (function () { var t = [], c, n, k; for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+var TE = new TextEncoder();
+function zipBlob(files, mime) {
+  var parts = [], central = [], off = 0;
+  files.forEach(function (f) {
+    var nb = TE.encode(f.name), d = TE.encode(f.data), crc = crc32(d);
+    var h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, 0, true); h.setUint16(12, 0x21, true);
+    h.setUint32(14, crc, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, nb.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), nb, d);
+    var c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 0x21, true);
+    c.setUint32(16, crc, true); c.setUint32(20, d.length, true); c.setUint32(24, d.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), nb);
+    off += 30 + nb.length + d.length;
+  });
+  var cs = 0; central.forEach(function (p) { cs += p.length; });
+  var e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]), { type: mime });
+}
+function xe(t) { return String(t == null ? '' : t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+var XH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+function colL(n) { var s = ''; n++; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+// أنماط: 0 عادي، 1 عنوان، 2 رأس جدول، 3 نص، 4 رقم، 5 مجموع (نص)، 6 مجموع (رقم)
+function xlsxStyles() {
+  var bd = '<border><left style="thin"><color rgb="FF9AA6C6"/></left><right style="thin"><color rgb="FF9AA6C6"/></right><top style="thin"><color rgb="FF9AA6C6"/></top><bottom style="thin"><color rgb="FF9AA6C6"/></bottom><diagonal/></border>';
+  function xf(font, fill, border, h, fmt) { return '<xf numFmtId="' + (fmt || 0) + '" fontId="' + font + '" fillId="' + fill + '" borderId="' + border + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="' + h + '" vertical="center" wrapText="1"/></xf>'; }
+  return XH + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="3"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font><font><b/><sz val="15"/><name val="Arial"/></font></fonts>' +
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8ECF6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDF3E8"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' + bd + '</borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="7">' + [xf(0, 0, 0, 'right'), xf(2, 0, 0, 'right'), xf(1, 2, 1, 'center'), xf(0, 0, 1, 'right'), xf(0, 0, 1, 'center', 3), xf(1, 3, 1, 'right'), xf(1, 3, 1, 'center', 3)].join('') + '</cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+}
+// rows: مصفوفة صفوف، كل خلية [قيمة, نمط] أو null
+function sheetXml(rows, widths, hdrRow) {
+  var sd = rows.map(function (r, i) {
+    var rn = i + 1;
+    return '<row r="' + rn + '"' + (rn === 1 ? ' ht="26" customHeight="1"' : '') + '>' + r.map(function (c, j) {
+      if (!c) return '';
+      var ref = colL(j) + rn;
+      if (typeof c[0] === 'number') return '<c r="' + ref + '" s="' + c[1] + '"><v>' + c[0] + '</v></c>';
+      return '<c r="' + ref + '" s="' + c[1] + '" t="inlineStr"><is><t xml:space="preserve">' + xe(c[0]) + '</t></is></c>';
+    }).join('') + '</row>';
+  }).join('');
+  var cols = '<cols>' + widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>';
+  return XH + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+    '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="' + hdrRow + '" topLeftCell="A' + (hdrRow + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="18"/>' + cols + '<sheetData>' + sd + '</sheetData>' +
+    '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+}
+
+function xlsxFile(sheets) {
+  var ct = XH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') +
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+  var files = [
+    { name: '[Content_Types].xml', data: ct },
+    { name: '_rels/.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', data: XH + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + xe(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', data: xlsxStyles() }
+  ];
+  sheets.forEach(function (s, i) { files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s.rows, s.widths, s.hdr) }); });
+  return zipBlob(files, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+function exportReport() {
+  if (repOrders === null) return;
+  var c = repCompute(repP), s = c.st;
+  var T = function (v) { return [v == null ? '' : v, 3]; }, N = function (v) { return [Number(v) || 0, 4]; }, H = function (v) { return [v, 2]; };
+  var title = repP === 'today' ? 'اليوم' : (repP === 'week' ? 'آخر ٧ أيام' : 'آخر ٣٠ يوم');
+  var s1 = [[[(prof.name || 'البائع') + ' — تقرير ' + title, 1]], [['التاريخ: ' + dayKey(now()), 0]], [], [H('البند'), H('القيمة')],
+    [T('طلبات وصلت'), N(s.total)], [T('طلبات خلصت'), N(s.done)], [T('مبلغ مستلم'), N(s.rev)], [T('بانتظار استلام مبلغ'), N(s.owed)],
+    [T('ما دفعوا (طلبات)'), N(s.unpaid)], [T('ديون جديدة'), N(s.newDebt)], [T('مسدّد من الديون'), N(s.paidDebt)], [T('باقي الديون الآن'), N(c.left)],
+    [T('فاتتك'), N(s.missed)], [T('ألغاها الزبون'), N(s.cancelled)], [T('رفضتها'), N(s.rejected)], [], [H('المنتج'), H('الكمية'), H('المبلغ')]];
+  c.prods.forEach(function (x) { s1.push([T(x.n), N(x.q), N(x.v)]); });
+  var s2 = [[['حسب اليوم', 1]], [], [H('اليوم'), H('طلبات'), H('مبلغ مستلم'), H('ديون جديدة')]];
+  c.days.forEach(function (d) { s2.push([T(d.day), N(d.n), N(d.rev), N(d.debt)]); });
+  var s3 = [[['حركات الديون', 1]], [], [H('التاريخ'), H('الاسم'), H('الجوال'), H('النوع'), H('المبلغ'), H('طريقة الدفع'), H('ملاحظة')]];
+  Object.keys(dmap).map(function (k) { return dmap[k]; }).filter(function (e) { return (e.createdAt || 0) >= c.R.start && (e.createdAt || 0) < c.R.end; })
+    .sort(function (a, b) { return a.createdAt - b.createdAt; })
+    .forEach(function (e) { s3.push([T(e.day || dayKey(e.createdAt)), T(e.name), T(e.phone), T(e.kind === 'pay' ? 'تسديد' : 'دين'), N(e.amount), T(e.method === 'electronic' ? 'إلكتروني' : (e.method === 'cash' ? 'نقد' : '')), T(e.note)]); });
+  var blob = xlsxFile([
+    { name: 'الملخص', rows: s1, widths: [26, 14, 16], hdr: 4 },
+    { name: 'حسب اليوم', rows: s2, widths: [14, 12, 16, 16], hdr: 3 },
+    { name: 'الديون', rows: s3, widths: [13, 22, 15, 10, 14, 14, 28], hdr: 3 }
+  ]);
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'report-' + repP + '-' + dayKey(now()) + '.xlsx';
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+
+/* ---------- حفظ/تسديد الديون ---------- */
+function saveNewDebt() {
+  var nm = ($('dn-name').value || '').trim(), ph = ($('dn-phone').value || '').trim(), a = amt($('dn-amt').value), note = ($('dn-note').value || '').trim();
+  var err = '';
+  if (!nm) err = 'اكتب اسم الزبون.';
+  else if (ph && !normPhone(ph)) err = 'رقم الجوال غلط.';
+  else if (!(a > 0) || a > 1000000000) err = 'اكتب مبلغ صحيح.';
+  if (err) { $('dn-err').textContent = err; return; }
+  addEntry({ name: nm, phone: ph, kind: 'debt', amount: a, note: note }).then(function () { dFormOpen = false; renderAccount(); })
+    .catch(function (e) { $('dn-err').textContent = errText(e); });
+}
+var dpMethod = 'cash';
+function savePay(k) {
+  var x = debtBook().filter(function (y) { return y.key === k; })[0];
+  if (!x) return;
+  var a = amt($('dp-amt').value);
+  if (!(a > 0)) { $('dp-err').textContent = 'اكتب مبلغ صحيح.'; return; }
+  if (a > x.bal) { $('dp-err').textContent = 'المبلغ أكبر من المتبقي (' + money(x.bal) + ').'; return; }
+  addEntry({ name: x.name, phone: x.phone, kind: 'pay', amount: a, method: dpMethod }).then(function () { dPayOpen[k] = false; dpMethod = 'cash'; renderAccount(); })
+    .catch(function (e) { $('dp-err').textContent = errText(e); });
+}
+
 /* ---------- events ---------- */
 document.addEventListener('submit', function (e) { if (e.target && e.target.id === 'f-custom') addCustom(e); });
 document.addEventListener('click', function (e) {
@@ -825,15 +1260,39 @@ document.addEventListener('click', function (e) {
   var a = t.dataset.act, id = t.dataset.id;
   if (a === 'toggle') setOnline(!online);
   else if (a === 'accept') { setOrder(id, { status: 'accepted' }); }
+  else if (a === 'acceptgo') { setOrder(id, { status: 'onway' }); }
   else if (a === 'reject') { setOrder(id, { status: 'rejected', open: false }); }
   else if (a === 'go') setOrder(id, { status: 'onway' });
   else if (a === 'deliver') {
-    var o = omap[id];
-    if (o && o.pay === 'now') setOrder(id, { status: 'paid', paidAt: now(), open: false });
-    else setOrder(id, { status: 'delivered', deliveredAt: now() });
+    var o = omap[id], t0 = now(), cat = t0 + collectMin() * 60000;
+    if (o && o.pay === 'now') setOrder(id, { status: 'paid', paidAt: t0, open: false, deliveredAt: t0, collectAt: cat, glasses: 'pending' });
+    else setOrder(id, { status: 'delivered', deliveredAt: t0, collectAt: cat, glasses: 'pending' });
   }
-  else if (a === 'collected') setOrder(id, { status: 'paid', paidAt: now(), open: false });
-  else if (a === 'noshow') setOrder(id, { status: 'unpaid', open: false });
+  else if (a === 'collected') setOrder(id, { status: 'paid', paidAt: now(), open: false, glasses: 'done' });
+  else if (a === 'noshow') setOrder(id, { status: 'unpaid', open: false, glasses: 'done' });
+  else if (a === 'glassdone') setOrder(id, { glasses: 'done' });
+  else if (a === 'snooze') { delete seenDue[id]; setOrder(id, { collectAt: now() + 5 * 60000, collectPushed: FV.delete() }); }
+  else if (a === 'cmin') { try { localStorage.setItem(COLLECT_KEY, String(Number(t.dataset.m))); } catch (e) {} renderCset(); }
+  else if (a === 'todebt') orderToDebt(id);
+  else if (a === 'trust') { var oo = omap[id]; if (oo) addTrust(oo); }
+  else if (a === 'acct') { acct = t.dataset.v; acctDirty = false; renderAccount(); }
+  else if (a === 'rep') { repP = t.dataset.p; renderAccount(); loadReport(false); }
+  else if (a === 'repre') { loadReport(true); renderAccount(); }
+  else if (a === 'repx') exportReport();
+  else if (a === 'dnew') { dFormOpen = !dFormOpen; renderAccount(); }
+  else if (a === 'dshow') { dShowPaid = !dShowPaid; renderAccount(); }
+  else if (a === 'dsave') saveNewDebt();
+  else if (a === 'dopen') { dOpen[t.dataset.k] = !dOpen[t.dataset.k]; renderAccount(); }
+  else if (a === 'dpay') { dPayOpen[t.dataset.k] = !dPayOpen[t.dataset.k]; dpMethod = 'cash'; renderAccount(); }
+  else if (a === 'dpm') { dpMethod = t.dataset.m; var c1 = $('dp-cash'), c2 = $('dp-el'); if (c1) c1.setAttribute('aria-pressed', dpMethod === 'cash'); if (c2) c2.setAttribute('aria-pressed', dpMethod === 'electronic'); }
+  else if (a === 'dpaysave') savePay(t.dataset.k);
+  else if (a === 'ddel') { if (confirm('حذف هذي الحركة؟')) db.collection('sellerDebts').doc(id).delete().catch(function (e) { showErr(errText(e)); }); }
+  else if (a === 'tadd') {
+    var tn = ($('tr-name').value || '').trim(), tp = ($('tr-phone').value || '').trim();
+    if (!normPhone(tp)) { $('tr-err').textContent = 'اكتب رقم جوال صحيح.'; return; }
+    db.collection('sellerTrust').add({ sid: sid, phone: normPhone(tp), uid: '', name: tn.slice(0, 60), note: 'أضفته يدوياً', createdAt: now() }).catch(function (e) { $('tr-err').textContent = errText(e); });
+  }
+  else if (a === 'tdel') { if (confirm('إزالة الزبون من الموثوقين؟')) db.collection('sellerTrust').doc(id).delete().catch(function (e) { showErr(errText(e)); }); }
   else if (a === 'mon') toggleDrink(t.dataset.m);
   else if (a === 'delc') delCustom(t.dataset.m);
   else if (a === 'pm') stepPrice(t.dataset.m, -1000);
@@ -858,9 +1317,9 @@ setInterval(function () {
     var el = document.querySelector('[data-t="' + o.id + '"]'), s = secsLeft(o);
     if (el) { el.textContent = ar(s); el.className = 'timer' + (s <= 10 ? ' low' : ''); }
   });
-  list('delivered').forEach(function (o) {
+  collectList().forEach(function (o) {
     var el = document.querySelector('[data-cd="' + o.id + '"]');
-    if (el) { var left = Math.max(0, Math.ceil(((o.deliveredAt || o.statusAt) + COLLECT_AFTER - now()) / 1000)); if (left <= 0) renderAll(); else el.textContent = fmt(left); }
+    if (el) { var left = Math.max(0, Math.ceil((collectAt(o) - now()) / 1000)); if (left <= 0) renderAll(); else el.textContent = fmt(left); }
   });
   checkAlerts();
 }, 1000);

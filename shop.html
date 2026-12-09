@@ -246,6 +246,18 @@ form.g { background: var(--surface); border: 1px solid var(--line); border-radiu
         <div id="qr-tables" class="qr-grid"></div>
       </div>
 
+      <div id="trust-box" hidden>
+        <h2>الزبائن الموثوقين <span id="trust-cnt"></span></h2>
+        <p class="note">طلب الزبون الموثوق يظهر بعلامة ✅ وفوق الباقي، وغير الموثوق بعلامة ⚠️ (تقدر تقبله بعد ما تتأكد منه). تضيف الزبون من زر "➕ موثوق" على طلبه، أو من هنا.</p>
+        <div class="card"><div class="g">
+          <div><label class="f" for="tr-name">الاسم (اختياري)</label><input class="in" id="tr-name" maxlength="60" autocomplete="off"></div>
+          <div><label class="f" for="tr-phone">رقم الجوال</label><input class="in" id="tr-phone" inputmode="tel" maxlength="14" placeholder="07701234567" autocomplete="off" style="direction:ltr;text-align:end"></div>
+          <p class="err" id="tr-err" role="alert"></p>
+          <button type="button" class="btn" data-act="trust-add">أضف زبون موثوق</button>
+        </div></div>
+        <div id="trust-list"></div>
+      </div>
+
       <h2 id="list-title">عروضك <span id="icnt"></span></h2>
       <div id="ilist"></div>
 
@@ -312,6 +324,35 @@ function westernDigits(s) {
 }
 
 var ad = null, adId = null, unsub = null, unsubOrders = null, adOrders = [];
+var adTrust = {}, unsubTrustShop = null;
+function trustedOrd(o) {
+  var ph = o.phone && o.phone !== 'none' ? normPhone(o.phone) : '';
+  return Object.keys(adTrust).some(function (k) {
+    var t = adTrust[k];
+    return (ph && t.phone && normPhone(t.phone) === ph) || (o.customerUid && t.uid && t.uid === o.customerUid);
+  });
+}
+function listenTrust(id) {
+  if (unsubTrustShop) { unsubTrustShop(); unsubTrustShop = null; }
+  adTrust = {};
+  if (!id || (ad && (ad.pageType === 'venue' || ad.pageType === 'services'))) { renderTrustBox(); return; }
+  unsubTrustShop = db.collection('sellerTrust').where('adId', '==', id).onSnapshot(function (s) {
+    adTrust = {}; s.forEach(function (d) { adTrust[d.id] = d.data(); });
+    renderTrustBox(); renderOrders();
+  }, function () {});
+}
+function renderTrustBox() {
+  var box = $('trust-box'); if (!box) return;
+  if (!ad || ad.pageType === 'venue' || ad.pageType === 'services') { box.hidden = true; return; }
+  box.hidden = false;
+  var rows = Object.keys(adTrust).map(function (k) { var t = adTrust[k]; t.id = k; return t; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+  $('trust-cnt').textContent = rows.length ? '(' + ar(rows.length) + ')' : '';
+  $('trust-list').innerHTML = rows.length ? rows.map(function (t) {
+    return '<div class="card"><div class="row"><div><div class="shop" style="font-size:16px">' + esc(t.name || t.phone || 'زبون') + '</div>' +
+      '<div class="meta">' + esc(t.phone || '') + (t.note ? ' · ' + esc(t.note) : '') + '</div></div>' +
+      '<button type="button" class="btn-line danger" data-act="trust-del" data-id="' + esc(t.id) + '">إزالة</button></div></div>';
+  }).join('') : '<div class="empty">ماكو زبائن موثوقين بعد.</div>';
+}
 
 var deferredInstall = null;
 window.addEventListener('beforeinstallprompt', function (e) {
@@ -865,6 +906,7 @@ function renderOrders() {
     return;
   }
   var cur = (ad && ad.currency) || 'iqd';
+  if (!isVenue()) open = open.slice().sort(function (a, b) { return (trustedOrd(b) ? 1 : 0) - (trustedOrd(a) ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0); });
   list.innerHTML = open.map(function (o) {
     var lines = (o.lines || []).map(function (l) {
       return esc(l.n) + ' × ' + ar(l.q);
@@ -894,9 +936,15 @@ function renderOrders() {
     } else if (st === 'onway') {
       btns = '<button class="btn" data-act="o-done" data-id="' + esc(o.id) + '">تم التسليم</button>';
     }
+    var tpill = '';
+    if (!venue) {
+      var tr = trustedOrd(o);
+      tpill = tr ? ' <span class="pill ok">✅ موثوق</span>' : ' <span class="pill" style="background:#FBE3DC;color:#8A2B14">⚠️ غير موثوق</span>';
+      if (!tr && (st === 'accepted' || st === 'onway')) btns += '<button class="btn-line" data-act="o-trust" data-id="' + esc(o.id) + '">➕ موثوق</button>';
+    }
     var head = venue ? ('طاولة ' + ar(o.tableNo || '?')) : esc(o.phone || '');
     return '<div class="card">' +
-      '<div class="row"><div class="shop" style="font-size:18px">' + head + '</div><span class="pill' + ((st === 'new' || st === 'open' || st === 'accepted' || st === 'ready') ? ' ok' : '') + '">' + stL + '</span></div>' +
+      '<div class="row"><div class="shop" style="font-size:18px">' + head + tpill + '</div><span class="pill' + ((st === 'new' || st === 'open' || st === 'accepted' || st === 'ready') ? ' ok' : '') + '">' + stL + '</span></div>' +
       '<div class="meta">' + lines + '</div>' +
       '<div class="meta">المجموع: <b class="price">' + esc(moneyOrd(o.total, cur)) + '</b>' + (o.phone && o.phone !== 'none' ? ' · ' + esc(o.phone) : '') + (o.loc ? ' · ' + esc(o.loc) : '') + '</div>' +
       (btns ? '<div class="btns" style="margin-top:8px">' + btns + '</div>' : '') +
@@ -988,6 +1036,7 @@ function openApp(id, data) {
     renderAll();
   }, function (e) { $('lerr').textContent = e.message || 'خطأ'; });
   listenOrders(id);
+  if (!PV) listenTrust(id);
   if (!PV) listenCalls(id);
   if (!window._tbTimer) window._tbTimer = setInterval(function () { try { renderTablesBoard(); } catch (e) {} }, 60000);
   renderAll();
@@ -998,6 +1047,8 @@ function logout(msg) {
   if (unsub) { unsub(); unsub = null; }
   if (unsubOrders) { unsubOrders(); unsubOrders = null; }
   if (unsubCalls) { unsubCalls(); unsubCalls = null; }
+  if (unsubTrustShop) { unsubTrustShop(); unsubTrustShop = null; }
+  adTrust = {};
   ad = null; adId = null; adOrders = [];
   $('app').hidden = true; $('gate').hidden = false;
   $('code').value = '';
@@ -1108,6 +1159,23 @@ document.addEventListener('click', function (e) {
   else if (a === 'o-way') setOrderStatus(t.dataset.id, 'onway');
   else if (a === 'o-done') setOrderStatus(t.dataset.id, 'delivered');
   else if (a === 'o-ready') setOrderStatus(t.dataset.id, 'ready');
+  else if (a === 'o-trust') {
+    var oo = adOrders.filter(function (x) { return x.id === t.dataset.id; })[0];
+    if (oo && !trustedOrd(oo)) {
+      var nm0 = prompt('اسم الزبون (اختياري):', '');
+      if (nm0 !== null) db.collection('sellerTrust').add({ adId: adId, phone: oo.phone && oo.phone !== 'none' ? (normPhone(oo.phone) || '') : '', uid: oo.customerUid || '', name: String(nm0 || '').trim().slice(0, 60), note: String(oo.loc || '').slice(0, 80), createdAt: Date.now() }).catch(function (e) { alert(e.message || 'ما انحفظ'); });
+    }
+  }
+  else if (a === 'trust-add') {
+    var tp = ($('tr-phone').value || '').trim(), tnm = ($('tr-name').value || '').trim();
+    if (!normPhone(tp)) { $('tr-err').textContent = 'اكتب رقم جوال صحيح.'; }
+    else {
+      $('tr-err').textContent = '';
+      db.collection('sellerTrust').add({ adId: adId, phone: normPhone(tp), uid: '', name: tnm.slice(0, 60), note: 'أضفته يدوياً', createdAt: Date.now() })
+        .then(function () { $('tr-phone').value = ''; $('tr-name').value = ''; }).catch(function (e) { $('tr-err').textContent = e.message || 'ما انحفظ'; });
+    }
+  }
+  else if (a === 'trust-del') { if (confirm('إزالة الزبون من الموثوقين؟')) db.collection('sellerTrust').doc(t.dataset.id).delete().catch(function (e) { alert(e.message || 'ما انحذف'); }); }
   else if (a === 'free-tbl') freeTable(t.dataset.t);
   else if (a === 'bill-paid') {
     var tn = Number(t.dataset.t), nowP = Date.now(), bp = db.batch(), up = {};
