@@ -377,7 +377,7 @@ function ar(n) {
     else num = Math.round(num * 100) / 100;
     n = String(num);
   } else {
-    n = String(n);
+    n = String(n).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   }
   return n.replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; });
 }
@@ -556,7 +556,7 @@ function adItemsHtml(a) {
   if (!items.length) return '';
   var cur = a.currency || 'none';
   var sales = a.pageType !== 'services';
-  var html = '<div style="margin-top:8px;display:grid;gap:8px;border-top:1px solid var(--line);padding-top:8px" onclick="event.stopPropagation()">' +
+  var html = '<div style="margin-top:8px;display:grid;gap:8px;border-top:1px solid var(--line);padding-top:8px">' +
     '<div style="font-size:12px;font-weight:600;color:var(--ink-2)">' + (sales ? 'المنتجات — اختر الكمية' : 'الخدمات') + '</div>';
   html += items.map(function (it, i) {
     if (!sales) {

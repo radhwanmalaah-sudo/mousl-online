@@ -351,7 +351,7 @@ function ar(n) {
     else num = Math.round(num * 100) / 100;
     n = String(num);
   } else {
-    n = String(n);
+    n = String(n).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   }
   return n.replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; });
 }
