@@ -30,6 +30,12 @@
 .bkbox { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
 .bkbox .btns { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .bkbox .btn-line { width: 100%; }
+.weekbox { background: var(--surface); border: 1.5px solid var(--tea); border-radius: 16px; padding: 12px; margin-bottom: 10px; display: grid; gap: 8px; }
+.weekbox .wh { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.weekbox .wr { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.weekbox .wr b { font-size: 14px; }
+.weekbox .wr small { color: var(--ink-2); display: block; font-size: 12px; }
+.weekbox .today { color: var(--tea); font-weight: 700; font-size: 13px; }
 .mdl { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 .mdl-box { background: var(--surface); width: 100%; max-width: 560px; max-height: 92vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 14px; display: grid; gap: 10px; }
 .mdl-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -136,6 +142,8 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
         <div class="rep-item"><span class="l">بطاقة مقبوض</span><b id="sum-card">٠</b></div>
       </div>
       <div class="bkwarn" id="bk-warn" hidden><span id="bk-warn-t"></span><button type="button" data-act="export-csv">صدّر نسخة الآن</button></div>
+      <div id="push-slot"></div>
+      <div id="weekbox"></div>
       <input class="in" id="q" placeholder="بحث بالاسم أو الرقم" style="margin-bottom:10px">
       <div id="dlist"></div>
     </div>
@@ -215,6 +223,8 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
+<script src="push.js"></script>
 <script src="firebase-config.js"></script>
 <script src="helpers.js"></script>
 <script>var THEME_KEY = 'chaychi-theme', APPCFG = {}; try { applyTheme(localStorage.getItem(THEME_KEY)); } catch (e) {}</script>
@@ -302,6 +312,72 @@ function renderAll() {
 
 function dKey(d) { return String(d.name || '').replace(/\s+/g, ' ').trim().toLowerCase() + '|' + (d.phone || ''); }
 var openKeys = {};
+
+/* ===== #56: مطالبات الأسبوع (الخميس) ===== */
+var weekAll = false, WEEK_MS = 7 * 86400000;
+function debtTime(d) { var t = d.date ? Date.parse(d.date + 'T00:00:00') : NaN; return isNaN(t) ? (Number(d.createdAt) || 0) : t; }
+function sendRemind(rd) {
+  var rem2 = remaining(rd);
+  var cur2 = rd.currency || (ad && ad.currency) || 'iqd';
+  var rmsg = 'السلام عليكم ' + (rd.name || '') + '،\n' +
+    'تذكير بحسابك لدى ' + (ad && ad.shop || 'المحل') + ':\n' +
+    (rd.item ? 'المادة: ' + rd.item + '\n' : '') +
+    'المبلغ المتبقي: ' + money(rem2, cur2) + '\n' +
+    'يرجى التسديد في أقرب وقت. شكراً.';
+  var gr = groupOpen(rd);
+  if (gr.length > 1) {
+    rmsg = 'السلام عليكم ' + (rd.name || '') + '،\n' +
+      'تذكير بحسابك لدى ' + (ad && ad.shop || 'المحل') + ':\n' +
+      gr.map(function (x) { return '• ' + (x.item || '—') + ': ' + money(remaining(x), cur2); }).join('\n') +
+      '\nالمجموع المتبقي: ' + money(gr.reduce(function (a, x) { return a + remaining(x); }, 0), cur2) + '\n' +
+      'يرجى التسديد في أقرب وقت. شكراً.';
+  }
+  var phone = (rd.phone || '').replace(/\s+/g, '');
+  if (phone) {
+    var waNum = phone.replace(/^0/, '964').replace(/^\+/, '');
+    window.open('https://wa.me/' + waNum + '?text=' + encodeURIComponent(rmsg), '_blank');
+  } else {
+    try { navigator.clipboard.writeText(rmsg); alert('ماكو رقم. تم نسخ نص التذكير.'); }
+    catch (e) { prompt('انسخ نص التذكير:', rmsg); }
+  }
+  // تسجيل "تم التذكير" حتى يختفي الزبون من مطالبات الأسبوع
+  var gb = groupOpen(rd), nb = db.batch(), ns = Date.now();
+  gb.forEach(function (x) { nb.update(db.collection('debts').doc(x.id), { remindedAt: ns }); });
+  nb.commit().catch(function () {});
+}
+function weekDue() {
+  var now = Date.now(), by = {};
+  debts.forEach(function (d) {
+    if (d.status === 'paid' || remaining(d) <= 0) return;
+    var k = dKey(d), g = by[k];
+    if (!g) g = by[k] = { k: k, name: d.name || '', first: d, rem: 0, oldest: Infinity, lastR: 0, n: 0 };
+    g.rem += remaining(d); g.n++;
+    g.oldest = Math.min(g.oldest, debtTime(d));
+    g.lastR = Math.max(g.lastR, Number(d.remindedAt) || 0);
+    if ((Number(d.createdAt) || 0) > (Number(g.first.createdAt) || 0)) g.first = d;
+  });
+  return Object.keys(by).map(function (k) { return by[k]; }).filter(function (g) {
+    return now - g.oldest >= WEEK_MS && now - g.lastR >= WEEK_MS;
+  }).sort(function (a, b) { return b.rem - a.rem; });
+}
+function renderWeek() {
+  var box = $('weekbox'); if (!box) return;
+  var list = weekDue();
+  if (!list.length) { box.innerHTML = ''; return; }
+  var cur = (ad && ad.currency) || 'iqd', total = list.reduce(function (s, g) { return s + g.rem; }, 0);
+  var shown = weekAll ? list : list.slice(0, 5), isThu = new Date().getDay() === 4;
+  box.innerHTML = '<div class="weekbox"><div class="wh"><b>💰 مطالبات الأسبوع (' + ar(list.length) + ')</b>' +
+    (isThu ? '<span class="today">اليوم الخميس، وقت المطالبة</span>' : '') + '</div>' +
+    '<div class="meta">زبائن عليهم دين من ٧ أيام أو أكثر ولا ذكّرتهم هذا الأسبوع. المجموع: <b>' + esc(money(total, cur)) + '</b></div>' +
+    shown.map(function (g) {
+      var days = Math.floor((Date.now() - g.oldest) / 86400000);
+      return '<div class="wr"><div><b>' + esc(g.name) + '</b><small>' + esc(money(g.rem, cur)) + ' · من ' + esc(ar(days)) + ' يوم</small></div>' +
+        '<button type="button" class="btn-line" data-act="wkremind" data-k="' + esc(g.k) + '">ذكّره</button></div>';
+    }).join('') +
+    (list.length > 5 ? '<button type="button" class="btn-line" data-act="wkall">' + (weekAll ? 'عرض أقل' : 'عرض الكل (' + ar(list.length) + ')') + '</button>' : '') +
+    '</div>';
+}
+
 function groupOpen(d) { var k = dKey(d); return debts.filter(function (x) { return x.status !== 'paid' && remaining(x) > 0 && dKey(x) === k; }); }
 function remaining(d) { return Math.max(0, (Number(d.amount) || 0) - (Number(d.paid) || 0)); }
 
@@ -316,6 +392,7 @@ function renderList() {
   var custSet = {}, nCust = 0, nDebt = 0;
   open.forEach(function (d) { if (remaining(d) > 0) { nDebt++; var kk = dKey(d); if (!custSet[kk]) { custSet[kk] = 1; nCust++; } } });
   $('sum-open').textContent = ar(nCust);
+  renderWeek();
   $('sum-open-sub').textContent = nDebt === 0 ? '' : nDebt === 1 ? 'دين واحد' : (nDebt === 2 ? 'دينان' : ar(nDebt) + (nDebt <= 10 ? ' ديون' : ' دين'));
   $('sum-remain').textContent = money(remain, (ad && ad.currency) || 'iqd');
   var cashAll = 0, cardAll = 0, salesAll = 0, profitAll = 0;
@@ -640,6 +717,7 @@ function openApp(id, data) {
   $('gate').hidden = true; $('app').hidden = false;
   listenDebts(id);
   renderAll();
+  try { if (window.MPush) MPush.mount({ slot: 'push-slot', label: '🔔 فعّل تذكير مطالبة الخميس' }); } catch (e) {}
   loadRequests();
   try { showTab(localStorage.getItem('mousl-debts-tab') || 'list'); } catch (e) { showTab('list'); }
 }
@@ -942,33 +1020,16 @@ document.addEventListener('click', function (e) {
     return;
   }
   if (a === 'remind' && id) {
-    var rd = debts.filter(function (x) { return x.id === id; })[0];
-    if (!rd) return;
-    var rem2 = remaining(rd);
-    var cur2 = rd.currency || (ad && ad.currency) || 'iqd';
-    var rmsg = 'السلام عليكم ' + (rd.name || '') + '،\n' +
-      'تذكير بحسابك لدى ' + (ad && ad.shop || 'المحل') + ':\n' +
-      (rd.item ? 'المادة: ' + rd.item + '\n' : '') +
-      'المبلغ المتبقي: ' + money(rem2, cur2) + '\n' +
-      'يرجى التسديد في أقرب وقت. شكراً.';
-    var gr = groupOpen(rd);
-    if (gr.length > 1) {
-      rmsg = 'السلام عليكم ' + (rd.name || '') + '،\n' +
-        'تذكير بحسابك لدى ' + (ad && ad.shop || 'المحل') + ':\n' +
-        gr.map(function (x) { return '• ' + (x.item || '—') + ': ' + money(remaining(x), cur2); }).join('\n') +
-        '\nالمجموع المتبقي: ' + money(gr.reduce(function (a, x) { return a + remaining(x); }, 0), cur2) + '\n' +
-        'يرجى التسديد في أقرب وقت. شكراً.';
-    }
-    var phone = (rd.phone || '').replace(/\s+/g, '');
-    if (phone) {
-      var waNum = phone.replace(/^0/, '964').replace(/^\+/, '');
-      window.open('https://wa.me/' + waNum + '?text=' + encodeURIComponent(rmsg), '_blank');
-    } else {
-      try { navigator.clipboard.writeText(rmsg); alert('ماكو رقم. تم نسخ نص التذكير.'); }
-      catch (e) { prompt('انسخ نص التذكير:', rmsg); }
-    }
+    var rd0 = debts.filter(function (x) { return x.id === id; })[0];
+    if (rd0) sendRemind(rd0);
     return;
   }
+  if (a === 'wkremind') {
+    var wk = weekDue().filter(function (g) { return g.k === t.dataset.k; })[0];
+    if (wk) sendRemind(wk.first);
+    return;
+  }
+  if (a === 'wkall') { weekAll = !weekAll; renderWeek(); return; }
   if (a === 'rdel') {
     var ri = Number(t.dataset.i);
     if (ri >= 0 && ri < requests.length) { requests.splice(ri, 1); saveRequests(); }
