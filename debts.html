@@ -128,7 +128,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
 
     <div id="pane-list" role="tabpanel">
       <div class="report" id="summary">
-        <div class="rep-item"><span class="l">مفتوح</span><b id="sum-open">٠</b></div>
+        <div class="rep-item"><span class="l">المدينين</span><b id="sum-open">٠</b><span class="l" id="sum-open-sub" style="margin-top:2px"></span></div>
         <div class="rep-item"><span class="l">المتبقي</span><b id="sum-remain">٠</b></div>
         <div class="rep-item"><span class="l">إجمالي المبيعات</span><b id="sum-sales">٠</b></div>
         <div class="rep-item"><span class="l">الربح الكلي</span><b id="sum-profit">٠</b></div>
@@ -313,7 +313,10 @@ function renderList() {
     return (d.name || '').toLowerCase().indexOf(q) >= 0 || (d.phone || '').indexOf(q) >= 0;
   });
   var remain = open.reduce(function (s, d) { return s + remaining(d); }, 0);
-  $('sum-open').textContent = ar(open.length);
+  var custSet = {}, nCust = 0, nDebt = 0;
+  open.forEach(function (d) { if (remaining(d) > 0) { nDebt++; var kk = dKey(d); if (!custSet[kk]) { custSet[kk] = 1; nCust++; } } });
+  $('sum-open').textContent = ar(nCust);
+  $('sum-open-sub').textContent = nDebt === 0 ? '' : nDebt === 1 ? 'دين واحد' : (nDebt === 2 ? 'دينان' : ar(nDebt) + (nDebt <= 10 ? ' ديون' : ' دين'));
   $('sum-remain').textContent = money(remain, (ad && ad.currency) || 'iqd');
   var cashAll = 0, cardAll = 0, salesAll = 0, profitAll = 0;
   debts.forEach(function (d) {
