@@ -454,6 +454,11 @@ var adOpen = {}, adQ = '', adT = '', adS = '', adSort = 'new';
 var confirmId = '', sconfirm = '', rconfirm = '', invite = null;
 var unsubs = [];
 var adPriv = {};
+function devBtns(a) {
+  var p = adPriv[a.id] || {}, n = Number(p.devices) || 0, used = (p.uid ? 1 : 0) + (p.uid2 ? 1 : 0);
+  return '<button class="btn-line" data-act="adev" data-id="' + a.id + '">الأجهزة: ' + (n ? ar(used) + '/' + ar(n) : 'بدون حد') + ' (غيّر)</button>' +
+    (n ? '<button class="btn-line" data-act="adevreset" data-id="' + a.id + '">تصفير الأجهزة</button>' : '');
+}
 var glics = [];
 var GRADES_LINK = 'https://mosulonline.com/grades.html';
 var glInvite = '';
@@ -616,6 +621,7 @@ function renderList() {
       '<button class="btn-line" data-act="toggle" data-id="' + a.id + '">' + (a.active === false ? 'شغّل' : 'وقّف') + '</button>' +
       (a.ownerCode ? '<button class="btn-line" data-act="adinvite" data-id="' + a.id + '">رابط المعلن</button>' : '') +
       (a.ownerCode ? '<button class="btn-line" data-act="debts" data-id="' + a.id + '">' + (a.debtsEnabled ? 'رابط الديون' : 'تفعيل الديون') + '</button>' : '') +
+      ((a.pageType === 'debts' || a.debtsEnabled) && a.ownerCode ? devBtns(a) : '') +
       (confirmId === a.id
         ? '<button class="btn-line danger" data-act="del" data-id="' + a.id + '">تأكيد الحذف</button><button class="btn-line" data-act="cancel">لا</button>'
         : '<button class="btn-line" data-act="ask" data-id="' + a.id + '">احذف</button>') + '</div></div>';
@@ -765,7 +771,9 @@ $('form').addEventListener('submit', function (e) {
       tableCount: pageType === 'venue' ? 10 : 0,
       debtsEnabled: pageType === 'debts'
     });
-    batch.set(db.collection('adPrivate').doc(aref.id), { code: code, createdAt: Date.now() });
+    var apd = { code: code, createdAt: Date.now() };
+    if (pageType === 'debts') { apd.devices = 1; apd.uid = ''; apd.uid2 = ''; }
+    batch.set(db.collection('adPrivate').doc(aref.id), apd);
     batch.set(db.collection('adCodes').doc(code), { aid: aref.id });
     batch.commit().then(function () {
       adPriv[aref.id] = { code: code };
@@ -818,7 +826,9 @@ function approveAdReq(r) {
   }
   if (!zid) { alert('اختر المنطقة أولاً.'); return; }
   batch.set(aref, { shop: r.name, text: r.name, phone: r.phone, zones: [zid], start: off(0), end: off(365), pageType: pt, active: true, views: 0, clicks: 0, createdAt: now, currency: (pt === 'services' ? 'none' : 'iqd'), items: [], tableCount: pt === 'venue' ? (r.tables || 10) : 0, debtsEnabled: pt === 'debts' });
-  batch.set(db.collection('adPrivate').doc(aref.id), { code: code, createdAt: now });
+  var apd2 = { code: code, createdAt: now };
+  if (pt === 'debts') { apd2.devices = 1; apd2.uid = ''; apd2.uid2 = ''; }
+  batch.set(db.collection('adPrivate').doc(aref.id), apd2);
   batch.set(db.collection('adCodes').doc(code), { aid: aref.id });
   batch.update(db.collection('joinRequests').doc(r.id), { status: 'approved', code: code, approvedAt: now, aid: aref.id });
   batch.commit().then(function () {
@@ -953,6 +963,18 @@ document.addEventListener('click', function (e) {
   else if (a === 'pvtab') { pvShow(Number(t.dataset.i)); return; }
   else if (a === 'editad') { var ea = ads.filter(function (x) { return x.id === id; })[0]; if (ea) fillAdForm(ea); return; }
   else if (a === 'adinvite') { var ia = ads.filter(function (x) { return x.id === id; })[0]; if (ia) { lastAdInvite = ia; renderList(); window.scrollTo(0, 0); } return; }
+  else if (a === 'adev') {
+    var cp = adPriv[id] || {}, cn = Number(cp.devices) || 0, nn = cn === 0 ? 1 : (cn === 1 ? 2 : 0);
+    var up = { devices: nn };
+    if (nn !== 2) up.uid2 = '';
+    db.collection('adPrivate').doc(id).update(up).catch(function (e) { alert(e.message || 'ما تغيّر'); });
+    return;
+  }
+  else if (a === 'adevreset') {
+    if (!confirm('تصفير الأجهزة؟ كل الأجهزة تنسجل خروج وأول جهاز يدخل بالكود ياخذ مكانه.')) return;
+    db.collection('adPrivate').doc(id).update({ uid: '', uid2: '' }).catch(function (e) { alert(e.message || 'ما انصفّر'); });
+    return;
+  }
   else if (a === 'debts') {
     var da = ads.filter(function (x) { return x.id === id; })[0];
     if (!da || !da.ownerCode) return;

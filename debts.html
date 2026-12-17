@@ -194,6 +194,24 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
         <p class="note" id="bk-last" style="margin:0"></p>
         <p class="err" id="bk-err" role="alert"></p>
       </div>
+      <h2>حساب التسديد</h2>
+      <div class="bkbox" id="paybox">
+        <p class="note" style="margin:0">يظهر برسائل المطالبة وكشف الحساب حتى الزبون يعرف وين يسدّد. أدخل رقم الحساب أو البطاقة فقط، <b>لا تدخل CVV ولا تاريخ الانتهاء ولا الرقم السري أبداً</b>.</p>
+        <input id="paytype" type="text" maxlength="30" placeholder="النوع (مثال: ماستر كارد)" autocomplete="off">
+        <input id="payno" type="text" inputmode="numeric" maxlength="30" dir="ltr" placeholder="رقم الحساب / البطاقة" autocomplete="off">
+        <input id="payname" type="text" maxlength="60" placeholder="اسم صاحب الحساب (اختياري)" autocomplete="off">
+        <div class="btns">
+          <button type="button" class="btn" data-act="pay-save">💾 حفظ</button>
+          <button type="button" class="btn-line" data-act="pay-clear">مسح</button>
+        </div>
+        <p class="note" id="pay-msg" style="margin:0"></p>
+      </div>
+      <h2>كود الدخول</h2>
+      <div class="bkbox">
+        <p class="note" style="margin:0">احفظ كود الدخول برسالة أو إيميل حتى ما يضيع إذا ضاع الموبايل.</p>
+        <p class="note" id="dev-note" style="margin:0"></p>
+        <div class="btns"><button type="button" class="btn-line" data-act="code-save">📧 احفظ كود الدخول</button></div>
+      </div>
       <h2>آخر التسديدات</h2>
       <div id="pay-log"></div>
       <p class="note" id="rep-note"></p>
@@ -313,6 +331,42 @@ function renderAll() {
 function dKey(d) { return String(d.name || '').replace(/\s+/g, ' ').trim().toLowerCase() + '|' + (d.phone || ''); }
 var openKeys = {};
 
+/* ===== #57: حساب التسديد + حفظ الكود ===== */
+var payInfo = { payType: '', payNo: '', payName: '' }, devInfo = { devices: 0, uid: '', uid2: '', code: '' };
+function loadPay() {
+  if (!adId) return;
+  db.collection('adPrivate').doc(adId).get().then(function (d) {
+    var v = d.data() || {};
+    payInfo = { payType: v.payType || '', payNo: v.payNo || '', payName: v.payName || '' };
+    devInfo = { devices: Number(v.devices) || 0, uid: v.uid || '', uid2: v.uid2 || '', code: v.code || '' };
+    if ($('paytype')) { $('paytype').value = payInfo.payType || 'ماستر كارد'; $('payno').value = payInfo.payNo; $('payname').value = payInfo.payName; }
+    var dn = $('dev-note');
+    if (dn) dn.textContent = devInfo.devices > 0 ? 'الأجهزة المسجّلة: ' + ar((devInfo.uid ? 1 : 0) + (devInfo.uid2 ? 1 : 0)) + ' من ' + ar(devInfo.devices) : '';
+  }).catch(function () {});
+}
+function payLine() {
+  if (!payInfo.payNo) return '';
+  return 'للتسديد (' + (payInfo.payType || 'حساب') + '): ' + payInfo.payNo + (payInfo.payName ? ' — ' + payInfo.payName : '');
+}
+function savePay(clear) {
+  var m = $('pay-msg'); m.textContent = '';
+  var no = clear ? '' : $('payno').value.trim(), tp = clear ? '' : $('paytype').value.trim(), nm = clear ? '' : $('payname').value.trim();
+  if (!clear && no && !/^[\d\s\-]{6,30}$/.test(no)) { m.textContent = 'الرقم غير صحيح: أرقام فقط (6 خانات أو أكثر).'; return; }
+  db.collection('adPrivate').doc(adId).update({ payNo: no, payName: nm, payType: tp }).then(function () {
+    payInfo = { payType: tp, payNo: no, payName: nm };
+    if (clear) { $('payno').value = ''; $('payname').value = ''; }
+    m.textContent = clear ? 'انمسح.' : 'انحفظ ✓';
+  }).catch(function (e) { m.textContent = 'ما انحفظ: ' + (e && e.code === 'permission-denied' ? 'انشر القواعد الجديدة أول.' : (e.message || '')); });
+}
+function saveCode() {
+  var c = devInfo.code || (function () { try { return localStorage.getItem('mousl-debts-code') || ''; } catch (e) { return ''; } })();
+  if (!c) { alert('ماكو كود.'); return; }
+  var link = location.origin + '/debts.html?c=' + encodeURIComponent(c);
+  var txt = 'دفتر الديون — ' + ((ad && ad.shop) || '') + '\nكود الدخول: ' + c + '\nالرابط: ' + link;
+  if (navigator.share) { navigator.share({ title: 'كود دفتر الديون', text: txt }).catch(function () {}); return; }
+  location.href = 'mailto:?subject=' + encodeURIComponent('كود دفتر الديون') + '&body=' + encodeURIComponent(txt);
+}
+
 /* ===== #56: مطالبات الأسبوع (الخميس) ===== */
 var weekAll = false, WEEK_MS = 7 * 86400000;
 function debtTime(d) { var t = d.date ? Date.parse(d.date + 'T00:00:00') : NaN; return isNaN(t) ? (Number(d.createdAt) || 0) : t; }
@@ -323,14 +377,14 @@ function sendRemind(rd) {
     'تذكير بحسابك لدى ' + (ad && ad.shop || 'المحل') + ':\n' +
     (rd.item ? 'المادة: ' + rd.item + '\n' : '') +
     'المبلغ المتبقي: ' + money(rem2, cur2) + '\n' +
-    'يرجى التسديد في أقرب وقت. شكراً.';
+    'يرجى التسديد في أقرب وقت.' + (payLine() ? '\n' + payLine() : '') + '\nشكراً.';
   var gr = groupOpen(rd);
   if (gr.length > 1) {
     rmsg = 'السلام عليكم ' + (rd.name || '') + '،\n' +
       'تذكير بحسابك لدى ' + (ad && ad.shop || 'المحل') + ':\n' +
       gr.map(function (x) { return '• ' + (x.item || '—') + ': ' + money(remaining(x), cur2); }).join('\n') +
       '\nالمجموع المتبقي: ' + money(gr.reduce(function (a, x) { return a + remaining(x); }, 0), cur2) + '\n' +
-      'يرجى التسديد في أقرب وقت. شكراً.';
+      'يرجى التسديد في أقرب وقت.' + (payLine() ? '\n' + payLine() : '') + '\nشكراً.';
   }
   var phone = (rd.phone || '').replace(/\s+/g, '');
   if (phone) {
@@ -719,11 +773,13 @@ function openApp(id, data) {
   renderAll();
   try { if (window.MPush) MPush.mount({ slot: 'push-slot', label: '🔔 فعّل تذكير مطالبة الخميس' }); } catch (e) {}
   loadRequests();
+  loadPay();
   try { showTab(localStorage.getItem('mousl-debts-tab') || 'list'); } catch (e) { showTab('list'); }
 }
 
 function logout(msg) {
   if (unsubDebts) { unsubDebts(); unsubDebts = null; }
+  if (unsubReqs) { unsubReqs(); unsubReqs = null; }
   ad = null; adId = null; debts = [];
   $('app').hidden = true; $('gate').hidden = false;
   $('code').value = '';
@@ -738,7 +794,22 @@ function loginWith(code) {
     return db.collection('adCodes').doc(c).get().then(function (snap) {
       if (!snap.exists) { $('lerr').textContent = 'الكود غير صحيح.'; return null; }
       var aid = snap.data().aid;
-      return db.collection('adPrivate').doc(aid).update({ uid: u.uid, claimCode: c }).then(function () {
+      var apr = db.collection('adPrivate').doc(aid);
+      return apr.update({ uid: u.uid, claimCode: c }).catch(function (e1) {
+        if (!e1 || e1.code !== 'permission-denied') throw e1;
+        // دفتر بحد أجهزة: جرّب الخانة الثانية
+        return apr.update({ uid2: u.uid, claimCode: c }).catch(function (e2) {
+          if (e2 && e2.code === 'permission-denied') {
+            return apr.get().then(function () { return true; }, function () { return false; }).then(function (ok) {
+              var er = new Error(ok ? 'تم الدخول' : 'devices'); er.code = ok ? 'granted' : 'devices'; throw er;
+            });
+          }
+          throw e2;
+        });
+      }).catch(function (e3) {
+        if (e3 && e3.code === 'granted') return null;   // جهاز مسجّل سابقاً (يقرأ الخاص)
+        throw e3;
+      }).then(function () {
         return db.collection('ads').doc(aid).get();
       }).then(function (ds) {
         if (!ds.exists) { $('lerr').textContent = 'الإعلان محذوف.'; return null; }
@@ -750,7 +821,7 @@ function loginWith(code) {
     var cached = null;
     try { cached = JSON.parse(localStorage.getItem('mousl-debts-ad-' + c) || 'null'); } catch (x) {}
     if (cached && cached.aid && e && (e.code === 'unavailable' || navigator.onLine === false || /network|offline|firebase/i.test(String(e.message || '')))) { openApp(cached.aid, cached.data); return; }
-    $('lerr').textContent = (e && e.code === 'permission-denied') ? 'الكود غير صحيح.' : (e.message || 'خطأ في الدخول');
+    $('lerr').textContent = (e && e.code === 'devices') ? 'هذا الكود مستخدم على الأجهزة المسموحة له. اطلب من الإدارة تصفير الأجهزة.' : ((e && e.code === 'permission-denied') ? 'الكود غير صحيح.' : (e.message || 'خطأ في الدخول'));
   });
 }
 
@@ -1030,9 +1101,12 @@ document.addEventListener('click', function (e) {
     return;
   }
   if (a === 'wkall') { weekAll = !weekAll; renderWeek(); return; }
+  if (a === 'pay-save') { savePay(false); return; }
+  if (a === 'pay-clear') { if (confirm('مسح حساب التسديد؟')) savePay(true); return; }
+  if (a === 'code-save') { saveCode(); return; }
   if (a === 'rdel') {
     var ri = Number(t.dataset.i);
-    if (ri >= 0 && ri < requests.length) { requests.splice(ri, 1); saveRequests(); }
+    if (ri >= 0 && ri < requests.length && requests[ri].id) db.collection('debtReqs').doc(requests[ri].id).delete().catch(function (e) { alert('ما انحذف: ' + (e.message || '')); });
     return;
   }
   if (a === 'del' && id) {
@@ -1189,7 +1263,7 @@ function stmtText(st) {
   if (st.total > st.rows.length) t += '(آخر ' + ar(st.rows.length) + ' حركة من ' + ar(st.total) + ')\n';
   t += '\nإجمالي المبيعات: ' + numStr(st.totalDebt) + cs + '\nإجمالي المسدّد: ' + numStr(st.totalPaid) + cs + '\nالمتبقي: ' + numStr(st.remaining) + cs;
   if (st.lastPay) t += '\nآخر تسديد: ' + numStr(st.lastPay.credit) + cs + ' بتاريخ ' + sdate(st.lastPay.t);
-  return t + '\n\nشكراً لتعاملكم معنا.';
+  return t + (payLine() ? '\n\n' + payLine() : '') + '\n\nشكراً لتعاملكم معنا.';
 }
 function fitText(g, s, w) {
   s = String(s || '');
@@ -1205,7 +1279,7 @@ function drawStatement(st, imgEls) {
   var nrows = st.rows.length + (st.opening !== null ? 1 : 0);
   var photoH = 0;
   imgEls.forEach(function (im) { photoH += Math.round(IW * im.naturalHeight / im.naturalWidth) + 24; });
-  var tableTop = 330, H = tableTop + 56 + nrows * RH + 270 + (imgEls.length ? 90 + photoH : 0) + 30;
+  var tableTop = 330, H = tableTop + 56 + nrows * RH + 270 + (payInfo.payNo ? 60 : 0) + (imgEls.length ? 90 + photoH : 0) + 30;
   var c = document.createElement('canvas'); c.width = W; c.height = H;
   var g = c.getContext('2d');
   g.direction = 'rtl'; g.textBaseline = 'middle';
@@ -1257,6 +1331,11 @@ function drawStatement(st, imgEls) {
   if (st.lastPay) {
     g.textAlign = 'right'; g.fillStyle = MUTE; g.font = '500 24px ' + FF;
     g.fillText('آخر تسديد: ' + numStr(st.lastPay.credit) + cs + ' بتاريخ ' + sdate(st.lastPay.t), W - P, y + 14); y += 44;
+  }
+  if (payInfo.payNo) {
+    g.textAlign = 'right'; g.fillStyle = INK; g.font = '700 26px ' + FF;
+    g.fillText(fitText(g, 'للتسديد (' + (payInfo.payType || 'حساب') + ')' + (payInfo.payName ? ' — ' + payInfo.payName : ''), IW - 330), W - P, y + 20);
+    g.direction = 'ltr'; g.textAlign = 'left'; g.font = '700 28px ' + FF; g.fillText(payInfo.payNo, P, y + 20); g.direction = 'rtl'; y += 60;
   }
   g.textAlign = 'center'; g.fillStyle = MUTE; g.font = '500 24px ' + FF;
   g.fillText('شكراً لتعاملكم معنا — ' + fitText(g, st.shop, 500), W / 2, y + 20); y += 50;
@@ -1330,14 +1409,25 @@ function sendStmtText() {
 
 
 
-var requests = [];
+var requests = [], unsubReqs = null;
 function loadRequests() {
-  try { requests = JSON.parse(localStorage.getItem('mousl-reqs-' + adId) || '[]'); } catch (e) { requests = []; }
+  requests = [];
+  if (unsubReqs) { unsubReqs(); unsubReqs = null; }
   renderRequests();
-}
-function saveRequests() {
-  try { localStorage.setItem('mousl-reqs-' + adId, JSON.stringify(requests)); } catch (e) {}
-  renderRequests();
+  var aid = adId;
+  unsubReqs = db.collection('debtReqs').where('adId', '==', aid).onSnapshot(function (qs) {
+    if (aid !== adId) return;
+    requests = qs.docs.map(function (d) { var v = d.data(); v.id = d.id; return v; }).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+    renderRequests();
+  }, function () {});
+  // ترحيل لمرة وحدة من الموبايل للسحابة
+  var key = 'mousl-reqs-' + aid, old = [];
+  try { old = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { old = []; }
+  if (old && old.length) {
+    Promise.all(old.slice(0, 100).map(function (r) {
+      return db.collection('debtReqs').add({ adId: aid, name: String(r.name || '').slice(0, 80), phone: String(r.phone || '').slice(0, 20), note: String(r.note || '').slice(0, 200), at: Number(r.at) || Date.now() });
+    })).then(function () { try { localStorage.removeItem(key); } catch (e) {} }).catch(function () {});
+  }
 }
 function renderRequests() {
   var box = $('rlist');
@@ -1355,9 +1445,10 @@ if ($('f-req')) $('f-req').addEventListener('submit', function (e) {
   e.preventDefault();
   var name = $('rname').value.trim();
   if (!name) return;
-  requests.push({ name: name, phone: $('rphone').value.trim(), note: $('rnote').value.trim(), at: Date.now() });
-  $('rname').value = ''; $('rphone').value = ''; $('rnote').value = '';
-  saveRequests();
+  var rq = { adId: adId, name: name.slice(0, 80), phone: $('rphone').value.trim().slice(0, 20), note: $('rnote').value.trim().slice(0, 200), at: Date.now() };
+  db.collection('debtReqs').add(rq).then(function () {
+    $('rname').value = ''; $('rphone').value = ''; $('rnote').value = '';
+  }).catch(function (e2) { alert('ما انحفظ الطلب: ' + (e2 && e2.code === 'permission-denied' ? 'انشر القواعد الجديدة أول.' : (e2.message || ''))); });
 });
 
 // auto login
