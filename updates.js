@@ -70,6 +70,14 @@
     btn.onclick = open;
     document.body.appendChild(btn);
     refresh();
+    // لا يغطي زر «؟ كيف يشتغل» (intro.js): يوقف فوقه إذا موجود وعلى نفس الجهة
+    function place() {
+      var q = document.querySelector('.mi-q'), b = Number(BOT) || 24;
+      if (q && !q.hidden) { var r = q.getBoundingClientRect(); if (r.height) b = Math.max(b, Math.round(window.innerHeight - r.top + 10)); }
+      btn.style.bottom = b + 'px';
+    }
+    place(); [500, 1500, 3500].forEach(function (t) { setTimeout(place, t); });
+    window.addEventListener('resize', place);
   }
   window.MUpd = { setType: function (t) { SUB = String(t || ''); refresh(); }, refresh: refresh };
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
