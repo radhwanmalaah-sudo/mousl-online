@@ -456,7 +456,8 @@ var unsubs = [];
 var adPriv = {};
 function devBtns(a) {
   var p = adPriv[a.id] || {}, n = Number(p.devices) || 0, used = (p.uid ? 1 : 0) + (p.uid2 ? 1 : 0);
-  return '<button class="btn-line" data-act="adev" data-id="' + a.id + '">الأجهزة: ' + (n ? ar(used) + '/' + ar(n) : 'بدون حد') + ' (غيّر)</button>' +
+  return '<button class="btn-line" data-act="stk" data-id="' + a.id + '">المخازن: ' + (a.stockEnabled ? 'مفعّل ✓' : 'غير مفعّل') + '</button>' +
+    '<button class="btn-line" data-act="adev" data-id="' + a.id + '">الأجهزة: ' + (n ? ar(used) + '/' + ar(n) : 'بدون حد') + ' (غيّر)</button>' +
     (n ? '<button class="btn-line" data-act="adevreset" data-id="' + a.id + '">تصفير الأجهزة</button>' : '');
 }
 var glics = [];
@@ -963,6 +964,14 @@ document.addEventListener('click', function (e) {
   else if (a === 'pvtab') { pvShow(Number(t.dataset.i)); return; }
   else if (a === 'editad') { var ea = ads.filter(function (x) { return x.id === id; })[0]; if (ea) fillAdForm(ea); return; }
   else if (a === 'adinvite') { var ia = ads.filter(function (x) { return x.id === id; })[0]; if (ia) { lastAdInvite = ia; renderList(); window.scrollTo(0, 0); } return; }
+  else if (a === 'stk') {
+    var sa = ads.filter(function (x) { return x.id === id; })[0];
+    if (!sa) return;
+    var want = !sa.stockEnabled;
+    if (!confirm(want ? 'تفعيل المخازن لهذا الدفتر؟' : 'إيقاف المخازن؟ البيانات تبقى محفوظة.')) return;
+    db.collection('ads').doc(id).update({ stockEnabled: want }).catch(function (e) { alert(e.message || 'ما تغيّر'); });
+    return;
+  }
   else if (a === 'adev') {
     var cp = adPriv[id] || {}, cn = Number(cp.devices) || 0, nn = cn === 0 ? 1 : (cn === 1 ? 2 : 0);
     var up = { devices: nn };

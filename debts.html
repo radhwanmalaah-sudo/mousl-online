@@ -130,6 +130,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
       <button type="button" role="tab" data-act="tab" data-tab="add" aria-selected="false">إضافة</button>
       <button type="button" role="tab" data-act="tab" data-tab="report" aria-selected="false">تقرير</button>
       <button type="button" role="tab" data-act="tab" data-tab="req" aria-selected="false">طلبات</button>
+      <button type="button" role="tab" data-act="tab" data-tab="stock" id="tab-stock" aria-selected="false" hidden>المخازن</button>
     </div>
 
     <div id="pane-list" role="tabpanel">
@@ -156,6 +157,16 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
           <input class="in" id="dname" maxlength="40" required placeholder="مثال: أحمد"></div>
         <div><label class="f" for="dphone">رقم الجوال (اختياري)</label>
           <input class="in" id="dphone" type="tel" maxlength="14" placeholder="07701234567"></div>
+        <div class="card" id="stksale" hidden>
+          <label class="f" for="ssrc">مصدر البيع</label>
+          <select class="in" id="ssrc"><option value="">من المحل</option></select>
+          <div id="sbox" hidden class="g">
+            <select class="in" id="sitem"></select>
+            <input class="in" id="sqty" type="text" inputmode="decimal" placeholder="الكمية">
+            <button type="button" class="btn-line" data-act="sl-add">+ أضف المادة من المخزن</button>
+            <div id="slines"></div>
+          </div>
+        </div>
         <div><label class="f" for="ditem">اسم المادة / الصنف</label>
           <input class="in" id="ditem" maxlength="40" placeholder="مثال: كيس رز، طباعة"></div>
         <div><label class="f" for="damount">سعر البيع</label>
@@ -215,6 +226,11 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
       <h2>آخر التسديدات</h2>
       <div id="pay-log"></div>
       <p class="note" id="rep-note"></p>
+    </div>
+
+    <div id="pane-stock" role="tabpanel" hidden>
+      <h2>المخازن</h2>
+      <div id="stock-body"></div>
     </div>
 
     <div id="pane-req" role="tabpanel" hidden>
@@ -309,7 +325,7 @@ if (isStandalone()) { var ib = $('instbox'); if (ib) ib.hidden = true; }
 else { var ib2 = $('instbox'); if (ib2) ib2.hidden = false; }
 
 function showTab(name) {
-  ['list', 'add', 'report', 'req'].forEach(function (k) {
+  ['list', 'add', 'report', 'req', 'stock'].forEach(function (k) {
     var p = $('pane-' + k);
     if (p) p.hidden = k !== name;
     var b = document.querySelector('.tabs button[data-tab="' + k + '"]');
@@ -317,6 +333,7 @@ function showTab(name) {
   });
   try { localStorage.setItem('mousl-debts-tab', name); } catch (e) {}
   if (name === 'report') renderReport();
+  if (name === 'stock') renderStock();
 }
 
 function renderAll() {
@@ -330,6 +347,284 @@ function renderAll() {
 
 function dKey(d) { return String(d.name || '').replace(/\s+/g, ' ').trim().toLowerCase() + '|' + (d.phone || ''); }
 var openKeys = {};
+
+
+/* ===== #59: المخازن ===== */
+var stores = [], sitems = [], smoves = [], unsubStk = [], openStore = {}, saleLines = [];
+function stockOn() { return !!(ad && ad.stockEnabled); }
+function stopStock() { unsubStk.forEach(function (u) { try { u(); } catch (e) {} }); unsubStk = []; stores = []; sitems = []; smoves = []; saleLines = []; }
+function nq(v) { var x = Number(v) || 0; return Math.round(x * 1000) / 1000; }
+function qstr(v) { return String(nq(v)).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; }); }
+function storeById(id) { return stores.filter(function (s) { return s.id === id; })[0]; }
+function itemById(id) { return sitems.filter(function (s) { return s.id === id; })[0]; }
+function curNow() { return (ad && ad.currency) || 'iqd'; }
+function applyStockUI() {
+  var on = stockOn();
+  if ($('tab-stock')) $('tab-stock').hidden = !on;
+  if ($('stksale')) $('stksale').hidden = !on || !!$('dedit').value;
+  if (!on && $('pane-stock')) $('pane-stock').hidden = true;
+}
+function listenStock(id) {
+  stopStock(); applyStockUI();
+  if (!stockOn()) return;
+  var by = function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); };
+  unsubStk.push(db.collection('stores').where('adId', '==', id).onSnapshot(function (s) {
+    if (id !== adId) return;
+    stores = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(by); renderStock(); renderSaleSrc();
+  }, function () {}));
+  unsubStk.push(db.collection('stockItems').where('adId', '==', id).onSnapshot(function (s) {
+    if (id !== adId) return;
+    sitems = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(by); renderStock(); renderSaleItems();
+  }, function () {}));
+  var mv = function (s) { if (id !== adId) return; smoves = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); }); };
+  unsubStk.push(db.collection('stockMoves').where('adId', '==', id).orderBy('at', 'desc').limit(150).onSnapshot(mv, function () {
+    unsubStk.push(db.collection('stockMoves').where('adId', '==', id).limit(150).onSnapshot(mv, function () {}));
+  }));
+}
+function storeStats(sid) {
+  var its = sitems.filter(function (i) { return i.storeId === sid; }), c = 0, s = 0;
+  its.forEach(function (i) { c += nq(i.qty) * (Number(i.cost) || 0); s += nq(i.qty) * (Number(i.price) || 0); });
+  return { n: its.length, cost: c, sale: s, items: its };
+}
+function renderStock() {
+  var box = $('stock-body'); if (!box) return;
+  var h = '<div class="btns"><button type="button" class="btn" data-act="st-add">+ مخزن جديد</button>' +
+    '<button type="button" class="btn-line" data-act="st-rep">📊 تقرير الموجودات</button>' +
+    '<button type="button" class="btn-line" data-act="st-moves">🧾 سجل الحركات</button></div>';
+  if (!stores.length) h += '<div class="empty">ماكو مخازن. اضغط «+ مخزن جديد» وسمّه (مثال: مخزن الرئيسي).</div>';
+  stores.forEach(function (s) {
+    var st = storeStats(s.id), open = !!openStore[s.id];
+    h += '<div class="card"><div class="row" data-act="st-toggle" data-id="' + s.id + '" style="cursor:pointer"><b>' + (open ? '▾ ' : '▸ ') + esc(s.name) + '</b><span class="meta">' + ar(st.n) + ' مادة · ' + money(st.sale, curNow()) + '</span></div>';
+    if (open) {
+      h += '<div class="btns"><button type="button" class="btn" data-act="it-new" data-id="' + s.id + '">+ مادة</button>' +
+        '<button type="button" class="btn-line" data-act="st-ren" data-id="' + s.id + '">تسمية</button>' +
+        '<button type="button" class="btn-line btn-danger" data-act="st-del" data-id="' + s.id + '">حذف المخزن</button></div>';
+      if (!st.items.length) h += '<div class="empty">المخزن فاضي.</div>';
+      st.items.forEach(function (i) {
+        var low = nq(i.qty) <= 0 || (Number(i.min) > 0 && nq(i.qty) <= Number(i.min));
+        h += '<div class="card" style="margin:0;background:var(--bg)"><div class="row"><b>' + esc(i.name) + '</b><span class="price"' + (low ? ' style="color:var(--tea)"' : '') + '>' + qstr(i.qty) + ' ' + esc(i.unit || '') + (low ? ' ⚠️' : '') + '</span></div>' +
+          '<div class="meta">' + (Number(i.cost) ? 'شراء ' + money(i.cost, curNow()) + ' · ' : '') + (Number(i.price) ? 'بيع ' + money(i.price, curNow()) : 'بدون سعر بيع') + '</div>' +
+          '<div class="btns"><button type="button" class="btn-line" data-act="it-in" data-id="' + i.id + '">➕ وارد</button>' +
+          '<button type="button" class="btn-line" data-act="it-out" data-id="' + i.id + '">➖ صادر</button>' +
+          '<button type="button" class="btn-line" data-act="it-edit" data-id="' + i.id + '">✏️</button>' +
+          '<button type="button" class="btn-line" data-act="it-xfer" data-id="' + i.id + '">🔁 نقل</button>' +
+          '<button type="button" class="btn-line btn-danger" data-act="it-del" data-id="' + i.id + '">🗑</button></div></div>';
+      });
+    }
+    h += '</div>';
+  });
+  box.innerHTML = h;
+}
+function mvDoc(type, item, qty, note, extra) {
+  var s = storeById(item.storeId) || {};
+  var m = { adId: adId, storeId: item.storeId, storeName: String(s.name || '').slice(0, 60), itemId: item.id, itemName: String(item.name || '').slice(0, 80), type: type, qty: nq(qty), note: String(note || '').slice(0, 80), at: Date.now() };
+  if (extra && extra.debtId) m.debtId = extra.debtId;
+  return m;
+}
+function stErr(e) { alert('ما انحفظ: ' + (e && e.code === 'permission-denied' ? 'انشر القواعد الجديدة أول (أو الكمية غير كافية).' : ((e && e.message) || ''))); }
+function newStore() {
+  var n = (prompt('اسم المخزن:', '') || '').trim(); if (!n) return;
+  db.collection('stores').add({ adId: adId, name: n.slice(0, 60), createdAt: Date.now() }).catch(stErr);
+}
+function renStore(id) {
+  var s = storeById(id); if (!s) return;
+  var n = (prompt('الاسم الجديد:', s.name) || '').trim(); if (!n) return;
+  db.collection('stores').doc(id).update({ name: n.slice(0, 60) }).catch(stErr);
+}
+function delStore(id) {
+  var s = storeById(id); if (!s) return;
+  var its = sitems.filter(function (i) { return i.storeId === id; });
+  if (!confirm('حذف مخزن «' + s.name + '»' + (its.length ? ' مع ' + ar(its.length) + ' مادة فيه' : '') + '؟ ما ينرجع.')) return;
+  var b = db.batch();
+  its.forEach(function (i) { b.delete(db.collection('stockItems').doc(i.id)); });
+  b.delete(db.collection('stores').doc(id));
+  b.commit().catch(stErr);
+}
+function itemForm(storeId, itemId) {
+  var it = itemId ? itemById(itemId) : null;
+  var v = function (k, d) { return it && it[k] != null ? esc(it[k]) : d; };
+  openMdl(it ? 'تعديل مادة' : 'مادة جديدة',
+    '<div class="g"><input class="in" id="im-name" maxlength="80" placeholder="اسم المادة" value="' + v('name', '') + '">' +
+    '<input class="in" id="im-unit" maxlength="20" placeholder="الوحدة (كيس، علبة، قطعة…)" value="' + v('unit', '') + '">' +
+    '<label class="f" for="im-qty">' + (it ? 'الكمية الحالية (تغييرها يسجّل جرد)' : 'الكمية الافتتاحية') + '</label>' +
+    '<input class="in" id="im-qty" inputmode="decimal" value="' + (it ? esc(nq(it.qty)) : '0') + '">' +
+    '<input class="in" id="im-cost" inputmode="decimal" placeholder="سعر الشراء (اختياري)" value="' + (it && it.cost ? esc(it.cost) : '') + '">' +
+    '<input class="in" id="im-price" inputmode="decimal" placeholder="سعر البيع (اختياري)" value="' + (it && it.price ? esc(it.price) : '') + '">' +
+    '<input class="in" id="im-min" inputmode="decimal" placeholder="تنبيه عند نزول الكمية إلى… (اختياري)" value="' + (it && it.min ? esc(it.min) : '') + '">' +
+    '<p class="err" id="im-err"></p>' +
+    '<button type="button" class="btn" data-act="it-save" data-id="' + (it ? it.id : '') + '" data-s="' + esc(storeId) + '">حفظ</button></div>');
+}
+function saveItem(itemId, storeId) {
+  var name = $('im-name').value.trim(), unit = $('im-unit').value.trim();
+  var qty = parseNum($('im-qty').value), cost = parseNum($('im-cost').value) || 0, price = parseNum($('im-price').value) || 0, min = parseNum($('im-min').value) || 0;
+  if (!name) { $('im-err').textContent = 'اكتب اسم المادة.'; return; }
+  if (isNaN(qty) || qty < 0) { $('im-err').textContent = 'الكمية غير صحيحة.'; return; }
+  var b = db.batch(), data = { name: name.slice(0, 80), unit: unit.slice(0, 20), cost: cost, price: price, min: min };
+  if (itemId) {
+    var it = itemById(itemId); if (!it) return;
+    var diff = nq(qty - nq(it.qty));
+    var up = Object.assign({}, data); if (diff !== 0) up.qty = nq(qty);
+    b.update(db.collection('stockItems').doc(itemId), up);
+    if (diff !== 0) b.set(db.collection('stockMoves').doc(), mvDoc('adjust', it, diff, 'جرد'));
+  } else {
+    var ref = db.collection('stockItems').doc();
+    b.set(ref, Object.assign({ adId: adId, storeId: storeId, qty: nq(qty), createdAt: Date.now() }, data));
+    if (qty > 0) b.set(db.collection('stockMoves').doc(), mvDoc('in', { id: ref.id, storeId: storeId, name: name }, qty, 'رصيد افتتاحي'));
+  }
+  b.commit().then(closeMdl).catch(stErr);
+}
+function moveQty(id, sign) {
+  var it = itemById(id); if (!it) return;
+  var raw = prompt((sign > 0 ? 'الكمية الواردة' : 'الكمية الصادرة / التالفة') + ' — «' + it.name + '» (الحالي ' + nq(it.qty) + '):', '');
+  if (raw === null) return;
+  var q = parseNum(raw); if (!q || q <= 0) return;
+  if (sign < 0 && q > nq(it.qty)) { alert('الكمية أكبر من الموجود.'); return; }
+  var note = (prompt('ملاحظة (اختياري):', '') || '').trim();
+  var b = db.batch();
+  b.update(db.collection('stockItems').doc(id), { qty: nq(nq(it.qty) + sign * q) });
+  b.set(db.collection('stockMoves').doc(), mvDoc(sign > 0 ? 'in' : 'out', it, q, note));
+  b.commit().catch(stErr);
+}
+function delItem(id) {
+  var it = itemById(id); if (!it) return;
+  if (!confirm('حذف «' + it.name + '» من المخزن؟')) return;
+  db.collection('stockItems').doc(id).delete().catch(stErr);
+}
+function xferForm(id) {
+  var it = itemById(id); if (!it) return;
+  var others = stores.filter(function (s) { return s.id !== it.storeId; });
+  if (!others.length) { alert('لازم يكون عندك مخزن ثاني حتى تنقل له.'); return; }
+  openMdl('نقل «' + it.name + '»',
+    '<div class="g"><p class="note" style="margin:0">الموجود: ' + qstr(it.qty) + ' ' + esc(it.unit || '') + '</p>' +
+    '<select class="in" id="xf-to">' + others.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + '</option>'; }).join('') + '</select>' +
+    '<input class="in" id="xf-q" inputmode="decimal" placeholder="الكمية">' +
+    '<p class="err" id="xf-err"></p><button type="button" class="btn" data-act="xf-go" data-id="' + id + '">نقل</button></div>');
+}
+function doXfer(id) {
+  var it = itemById(id); if (!it) return;
+  var to = $('xf-to').value, q = parseNum($('xf-q').value);
+  if (!to || !q || q <= 0) { $('xf-err').textContent = 'اكتب الكمية.'; return; }
+  if (q > nq(it.qty)) { $('xf-err').textContent = 'الكمية أكبر من الموجود.'; return; }
+  var dest = sitems.filter(function (x) { return x.storeId === to && String(x.name).trim().toLowerCase() === String(it.name).trim().toLowerCase() && (x.unit || '') === (it.unit || ''); })[0];
+  var ds = storeById(to) || {}, b = db.batch();
+  b.update(db.collection('stockItems').doc(id), { qty: nq(nq(it.qty) - q) });
+  b.set(db.collection('stockMoves').doc(), mvDoc('transfer_out', it, q, 'إلى ' + (ds.name || '')));
+  var dit;
+  if (dest) { b.update(db.collection('stockItems').doc(dest.id), { qty: nq(nq(dest.qty) + q) }); dit = dest; }
+  else {
+    var nref = db.collection('stockItems').doc();
+    b.set(nref, { adId: adId, storeId: to, name: it.name, unit: it.unit || '', qty: nq(q), cost: Number(it.cost) || 0, price: Number(it.price) || 0, min: 0, createdAt: Date.now() });
+    dit = { id: nref.id, storeId: to, name: it.name };
+  }
+  b.set(db.collection('stockMoves').doc(), mvDoc('transfer_in', dit, q, 'من ' + ((storeById(it.storeId) || {}).name || '')));
+  b.commit().then(closeMdl).catch(stErr);
+}
+var MV_L = { 'in': 'وارد', out: 'صادر', sale: 'بيع', 'return': 'مرتجع', transfer_in: 'نقل (دخل)', transfer_out: 'نقل (خرج)', adjust: 'جرد' };
+function stockReport() {
+  var tc = 0, ts = 0, h = '';
+  stores.forEach(function (s) {
+    var st = storeStats(s.id); tc += st.cost; ts += st.sale;
+    h += '<div class="card"><div class="row"><b>' + esc(s.name) + '</b><span class="meta">' + ar(st.n) + ' مادة</span></div>' +
+      '<div class="meta">القيمة بسعر الشراء: ' + money(st.cost, curNow()) + ' · بسعر البيع: ' + money(st.sale, curNow()) + '</div>' +
+      st.items.map(function (i) { return '<div class="row meta"><span>' + esc(i.name) + '</span><span>' + qstr(i.qty) + ' ' + esc(i.unit || '') + '</span></div>'; }).join('') + '</div>';
+  });
+  var low = sitems.filter(function (i) { return nq(i.qty) <= 0 || (Number(i.min) > 0 && nq(i.qty) <= Number(i.min)); });
+  openMdl('تقرير الموجودات',
+    '<div class="report"><div class="rep-item"><span class="l">قيمة المخزون (شراء)</span><b>' + money(tc, curNow()) + '</b></div><div class="rep-item"><span class="l">قيمة المخزون (بيع)</span><b>' + money(ts, curNow()) + '</b></div></div>' +
+    (low.length ? '<div class="card"><b>⚠️ قريبة من النفاد / منتهية</b>' + low.map(function (i) { return '<div class="row meta"><span>' + esc(i.name) + ' — ' + esc((storeById(i.storeId) || {}).name || '') + '</span><span>' + qstr(i.qty) + '</span></div>'; }).join('') + '</div>' : '') +
+    h + '<div class="btns"><button type="button" class="btn" data-act="st-xlsx">📥 تصدير Excel</button></div>');
+}
+function movesView() {
+  openMdl('سجل الحركات (آخر ' + ar(Math.min(60, smoves.length)) + ')',
+    smoves.length ? smoves.slice(0, 60).map(function (m) {
+      return '<div class="card"><div class="row"><b>' + esc(m.itemName) + '</b><span class="meta">' + esc(MV_L[m.type] || m.type) + ' ' + qstr(m.qty) + '</span></div>' +
+        '<div class="meta">' + esc(m.storeName || '') + (m.note ? ' · ' + esc(m.note) : '') + ' · ' + esc(fmtDateTime(m.at)) + '</div></div>';
+    }).join('') : '<div class="empty">ماكو حركات.</div>');
+}
+function buildStockXlsx() {
+  var T = function (v) { return [v == null ? '' : v, 3]; }, N = function (v) { return [Number(v) || 0, 4]; }, H = function (v) { return [v, 2]; };
+  var rows = [[[((ad && ad.shop) || 'دفتر الديون') + ' — موجودات المخازن', 1]], [['التاريخ: ' + fmtDateTime(Date.now()), 0]], [], ['المخزن', 'المادة', 'الوحدة', 'الكمية', 'سعر الشراء', 'سعر البيع', 'قيمة (شراء)', 'قيمة (بيع)'].map(H)];
+  var tc = 0, ts = 0;
+  sitems.forEach(function (i) {
+    var c = nq(i.qty) * (Number(i.cost) || 0), s = nq(i.qty) * (Number(i.price) || 0); tc += c; ts += s;
+    rows.push([T((storeById(i.storeId) || {}).name), T(i.name), T(i.unit), N(i.qty), N(i.cost), N(i.price), N(c), N(s)]);
+  });
+  rows.push([['المجموع', 5], ['', 5], ['', 5], ['', 5], ['', 5], ['', 5], [tc, 6], [ts, 6]]);
+  return zipBlob([
+    { name: '[Content_Types].xml', data: XH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', data: XH + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="الموجودات" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', data: xlsxStyles() },
+    { name: 'xl/worksheets/sheet1.xml', data: sheetXml(rows, [20, 24, 10, 10, 13, 13, 15, 15], 4) }
+  ], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+function stockXlsx() {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(buildStockXlsx()); a.download = 'stock-' + fmtDate(Date.now()) + '.xlsx';
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+/* بيع من المخزن (نموذج إضافة الدين) */
+function renderSaleSrc() {
+  var s = $('ssrc'); if (!s) return;
+  var cur = s.value;
+  s.innerHTML = '<option value="">من المحل</option>' + stores.map(function (x) { return '<option value="' + x.id + '">من مخزن: ' + esc(x.name) + '</option>'; }).join('');
+  s.value = storeById(cur) ? cur : '';
+  renderSaleItems();
+}
+function saleAvail(itemId) {
+  var it = itemById(itemId); if (!it) return 0;
+  var used = saleLines.filter(function (l) { return l.itemId === itemId; }).reduce(function (a, l) { return a + l.qty; }, 0);
+  return nq(nq(it.qty) - used);
+}
+function renderSaleItems() {
+  var sid = $('ssrc') ? $('ssrc').value : '';
+  if ($('sbox')) $('sbox').hidden = !sid;
+  if (!sid) return;
+  var sel = $('sitem');
+  sel.innerHTML = sitems.filter(function (i) { return i.storeId === sid && saleAvail(i.id) > 0; }).map(function (i) {
+    return '<option value="' + i.id + '">' + esc(i.name) + ' (' + qstr(saleAvail(i.id)) + ' ' + esc(i.unit || '') + ')' + (Number(i.price) ? ' — ' + esc(String(i.price)) : '') + '</option>';
+  }).join('');
+  $('slines').innerHTML = saleLines.map(function (l, n) {
+    return '<div class="row meta"><span>' + esc(l.name) + ' × ' + qstr(l.qty) + ' = ' + money(l.qty * l.price, curNow()) + '</span><button type="button" class="btn-line" data-act="sl-del" data-i="' + n + '">✕</button></div>';
+  }).join('');
+}
+function syncSaleFields() {
+  if (!saleLines.length) return;
+  $('ditem').value = saleLines.map(function (l) { return l.name + (l.qty !== 1 ? ' ×' + nq(l.qty) : ''); }).join('، ').slice(0, 40);
+  var tot = saleLines.reduce(function (a, l) { return a + l.qty * l.price; }, 0), cost = saleLines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0);
+  if (tot > 0) $('damount').value = nq(tot);
+  if (cost > 0) $('dcost').value = nq(cost);
+}
+function addSaleLine() {
+  var id = $('sitem').value, q = parseNum($('sqty').value), it = itemById(id);
+  if (!it || !q || q <= 0) { $('aerr').textContent = 'اختر المادة واكتب الكمية.'; return; }
+  if (q > saleAvail(id)) { $('aerr').textContent = 'الكمية أكبر من الموجود بالمخزن.'; return; }
+  $('aerr').textContent = '';
+  saleLines.push({ itemId: id, storeId: it.storeId, name: it.name, qty: nq(q), price: Number(it.price) || 0, cost: Number(it.cost) || 0 });
+  $('sqty').value = ''; renderSaleItems(); syncSaleFields();
+}
+function resetSale() { saleLines = []; if ($('ssrc')) $('ssrc').value = ''; renderSaleItems(); }
+/* تثبيت البيع مع خصم المخزن (يُستدعى قبل الحفظ) */
+function saleStockOps(b, debtId, custName) {
+  var lines = saleLines.map(function (l) { return { itemId: l.itemId, storeId: l.storeId, name: l.name, qty: l.qty, price: l.price }; });
+  saleLines.forEach(function (l) {
+    var it = itemById(l.itemId); if (!it) return;
+    b.update(db.collection('stockItems').doc(l.itemId), { qty: firebase.firestore.FieldValue.increment(-l.qty) });
+    b.set(db.collection('stockMoves').doc(), mvDoc('sale', it, l.qty, custName, { debtId: debtId }));
+  });
+  return lines;
+}
+function restoreStockOps(b, dd) {
+  (dd.stockLines || []).forEach(function (l) {
+    var it = itemById(l.itemId); if (!it) return;
+    b.update(db.collection('stockItems').doc(l.itemId), { qty: firebase.firestore.FieldValue.increment(l.qty) });
+    b.set(db.collection('stockMoves').doc(), mvDoc('return', it, l.qty, 'حذف دين ' + (dd.name || ''), { debtId: dd.id }));
+  });
+}
+
+if ($('ssrc')) $('ssrc').addEventListener('change', function () { saleLines = []; renderSaleItems(); });
 
 /* ===== #57: حساب التسديد + حفظ الكود ===== */
 var payInfo = { payType: '', payNo: '', payName: '' }, devInfo = { devices: 0, uid: '', uid2: '', code: '' };
@@ -774,12 +1069,14 @@ function openApp(id, data) {
   try { if (window.MPush) MPush.mount({ slot: 'push-slot', label: '🔔 فعّل تذكير مطالبة الخميس' }); } catch (e) {}
   loadRequests();
   loadPay();
+  listenStock(id);
   try { showTab(localStorage.getItem('mousl-debts-tab') || 'list'); } catch (e) { showTab('list'); }
 }
 
 function logout(msg) {
   if (unsubDebts) { unsubDebts(); unsubDebts = null; }
   if (unsubReqs) { unsubReqs(); unsubReqs = null; }
+  stopStock();
   ad = null; adId = null; debts = [];
   $('app').hidden = true; $('gate').hidden = false;
   $('code').value = '';
@@ -813,7 +1110,7 @@ function loginWith(code) {
         return db.collection('ads').doc(aid).get();
       }).then(function (ds) {
         if (!ds.exists) { $('lerr').textContent = 'الإعلان محذوف.'; return null; }
-        try { localStorage.setItem('mousl-debts-code', c); localStorage.setItem('mousl-debts-ad-' + c, JSON.stringify({ aid: aid, data: { shop: ds.data().shop || '', currency: ds.data().currency || 'iqd' } })); } catch (e) {}
+        try { localStorage.setItem('mousl-debts-code', c); localStorage.setItem('mousl-debts-ad-' + c, JSON.stringify({ aid: aid, data: { shop: ds.data().shop || '', currency: ds.data().currency || 'iqd', stockEnabled: !!ds.data().stockEnabled } })); } catch (e) {}
         openApp(aid, ds.data());
       });
     });
@@ -890,11 +1187,15 @@ $('f-add').addEventListener('submit', function (e) {
       day: dayKey(now)
     };
     var dref = db.collection('debts').doc(), addP;
-    if (pendingImg) {
-      doc.imgN = 1;
+    if (pendingImg || saleLines.length) {
       var ab = db.batch();
+      if (saleLines.length) {
+        for (var si = 0; si < saleLines.length; si++) { if (saleLines[si].qty > nq((itemById(saleLines[si].itemId) || {}).qty)) { $('aerr').textContent = 'الكمية تغيّرت بالمخزن، اعد اختيار المواد.'; return; } }
+        doc.stockLines = saleStockOps(ab, dref.id, name);
+      }
+      if (pendingImg) doc.imgN = 1;
       ab.set(dref, doc);
-      ab.set(db.collection('debtImages').doc(), imgDoc(dref.id, pendingImg));
+      if (pendingImg) ab.set(db.collection('debtImages').doc(), imgDoc(dref.id, pendingImg));
       addP = ab.commit();
     } else {
       addP = dref.set(doc);
@@ -933,6 +1234,7 @@ function resetAddForm() {
   $('f-add-btn').textContent = 'حفظ الدين';
   $('aerr').textContent = '';
   pendingImg = ''; showPrev();
+  resetSale(); applyStockUI();
 }
 
 document.addEventListener('click', function (e) {
@@ -1037,6 +1339,7 @@ document.addEventListener('click', function (e) {
     $('dnote').value = ed.note || '';
     setSaleMode(null);
     $('dedit').value = ed.id;
+    resetSale(); applyStockUI();
     $('f-add-btn').textContent = 'حفظ التعديل';
     $('aerr').textContent = '';
     showTab('add');
@@ -1101,6 +1404,23 @@ document.addEventListener('click', function (e) {
     return;
   }
   if (a === 'wkall') { weekAll = !weekAll; renderWeek(); return; }
+  if (a === 'st-add') { newStore(); return; }
+  if (a === 'st-toggle') { if (openStore[id]) delete openStore[id]; else openStore[id] = 1; renderStock(); return; }
+  if (a === 'st-ren') { renStore(id); return; }
+  if (a === 'st-del') { delStore(id); return; }
+  if (a === 'st-rep') { stockReport(); return; }
+  if (a === 'st-moves') { movesView(); return; }
+  if (a === 'st-xlsx') { stockXlsx(); return; }
+  if (a === 'it-new') { itemForm(id, ''); return; }
+  if (a === 'it-edit') { itemForm('', id); return; }
+  if (a === 'it-save') { saveItem(id, t.dataset.s); return; }
+  if (a === 'it-in') { moveQty(id, 1); return; }
+  if (a === 'it-out') { moveQty(id, -1); return; }
+  if (a === 'it-del') { delItem(id); return; }
+  if (a === 'it-xfer') { xferForm(id); return; }
+  if (a === 'xf-go') { doXfer(id); return; }
+  if (a === 'sl-add') { addSaleLine(); return; }
+  if (a === 'sl-del') { saleLines.splice(Number(t.dataset.i), 1); renderSaleItems(); syncSaleFields(); return; }
   if (a === 'pay-save') { savePay(false); return; }
   if (a === 'pay-clear') { if (confirm('مسح حساب التسديد؟')) savePay(true); return; }
   if (a === 'code-save') { saveCode(); return; }
@@ -1112,16 +1432,14 @@ document.addEventListener('click', function (e) {
   if (a === 'del' && id) {
     if (!confirm('حذف هذا الدين؟')) return;
     var dd = debts.filter(function (x) { return x.id === id; })[0];
-    if (dd && Number(dd.imgN) > 0) {
-      db.collection('debtImages').where('adId', '==', adId).where('debtId', '==', id).get().then(function (sn) {
-        var bb = db.batch();
-        sn.docs.forEach(function (x) { bb.delete(x.ref); });
-        bb.delete(db.collection('debts').doc(id));
-        return bb.commit();
-      }).catch(function (e) { alert(e.message || 'ما انحذف'); });
-      return;
-    }
-    db.collection('debts').doc(id).delete().catch(function (e) { alert(e.message || 'ما انحذف'); });
+    var hasSt = dd && Array.isArray(dd.stockLines) && dd.stockLines.length;
+    if (hasSt && !confirm('هذا الدين مباع من المخزن. الكميات ترجع للمخزن. تكمل؟')) return;
+    var bb = db.batch();
+    if (hasSt) restoreStockOps(bb, dd);
+    var pim = (dd && Number(dd.imgN) > 0)
+      ? db.collection('debtImages').where('adId', '==', adId).where('debtId', '==', id).get().then(function (sn) { sn.docs.forEach(function (x) { bb.delete(x.ref); }); })
+      : Promise.resolve();
+    pim.then(function () { bb.delete(db.collection('debts').doc(id)); return bb.commit(); }).catch(function (e) { alert(e.message || 'ما انحذف'); });
   }
 });
 
