@@ -130,6 +130,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
       <button type="button" role="tab" data-act="tab" data-tab="add" aria-selected="false">إضافة</button>
       <button type="button" role="tab" data-act="tab" data-tab="report" aria-selected="false">تقرير</button>
       <button type="button" role="tab" data-act="tab" data-tab="req" aria-selected="false">طلبات</button>
+      <button type="button" role="tab" data-act="tab" data-tab="cat" aria-selected="false">المواد</button>
       <button type="button" role="tab" data-act="tab" data-tab="stock" id="tab-stock" aria-selected="false" hidden>المخازن</button>
     </div>
 
@@ -157,6 +158,13 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
           <input class="in" id="dname" maxlength="40" required placeholder="مثال: أحمد"></div>
         <div><label class="f" for="dphone">رقم الجوال (اختياري)</label>
           <input class="in" id="dphone" type="tel" maxlength="14" placeholder="07701234567"></div>
+        <div class="card" id="catsale">
+          <label class="f" for="cpick">من تعريف المواد (اختياري)</label>
+          <input class="in" id="cpick" list="cdl" maxlength="80" placeholder="ابحث أو اختر مادة" autocomplete="off">
+          <datalist id="cdl"></datalist>
+          <div class="row" style="gap:8px"><select class="in" id="ptype" aria-label="نوع السعر"><option value="retail">سعر مفرد</option><option value="whole">سعر جملة</option><option value="agent">سعر وكيل</option></select>
+          <input class="in" id="cqty" inputmode="decimal" value="1" aria-label="الكمية" style="max-width:90px"></div>
+        </div>
         <div class="card" id="stksale" hidden>
           <label class="f" for="ssrc">مصدر البيع</label>
           <select class="in" id="ssrc"><option value="">من المحل</option></select>
@@ -226,6 +234,13 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
       <h2>آخر التسديدات</h2>
       <div id="pay-log"></div>
       <p class="note" id="rep-note"></p>
+    </div>
+
+    <div id="pane-cat" role="tabpanel" hidden>
+      <h2>تعريف المواد</h2>
+      <div class="btns"><button type="button" class="btn" data-act="cat-new">+ مادة جديدة</button><button type="button" class="btn-line" data-act="cat-xlsx">📥 تصدير Excel</button></div>
+      <input class="in" id="cat-q" placeholder="ابحث عن مادة" style="margin:10px 0">
+      <div id="cat-body"></div>
     </div>
 
     <div id="pane-stock" role="tabpanel" hidden>
@@ -325,7 +340,7 @@ if (isStandalone()) { var ib = $('instbox'); if (ib) ib.hidden = true; }
 else { var ib2 = $('instbox'); if (ib2) ib2.hidden = false; }
 
 function showTab(name) {
-  ['list', 'add', 'report', 'req', 'stock'].forEach(function (k) {
+  ['list', 'add', 'report', 'req', 'stock', 'cat'].forEach(function (k) {
     var p = $('pane-' + k);
     if (p) p.hidden = k !== name;
     var b = document.querySelector('.tabs button[data-tab="' + k + '"]');
@@ -334,6 +349,7 @@ function showTab(name) {
   try { localStorage.setItem('mousl-debts-tab', name); } catch (e) {}
   if (name === 'report') renderReport();
   if (name === 'stock') renderStock();
+  if (name === 'cat') renderCatalog();
 }
 
 function renderAll() {
@@ -348,6 +364,100 @@ function renderAll() {
 function dKey(d) { return String(d.name || '').replace(/\s+/g, ' ').trim().toLowerCase() + '|' + (d.phone || ''); }
 var openKeys = {};
 
+
+
+/* ===== #60: تعريف المواد (أسعار وكيل / جملة / مفرد) ===== */
+var catalog = [], unsubCat = null, catSel = null;
+var PT_L = { retail: 'مفرد', whole: 'جملة', agent: 'وكيل' }, PT_K = { retail: 'pRetail', whole: 'pWhole', agent: 'pAgent' };
+function listenCatalog(id) {
+  if (unsubCat) { unsubCat(); unsubCat = null; }
+  catalog = [];
+  unsubCat = db.collection('catalog').where('adId', '==', id).onSnapshot(function (s) {
+    if (id !== adId) return;
+    catalog = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ar'); });
+    renderCatalog(); renderCatDl();
+  }, function () {});
+}
+function nrm(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function catByName(n) { n = nrm(n); return catalog.filter(function (c) { return nrm(c.name) === n; })[0]; }
+function renderCatDl() { var dl = $('cdl'); if (dl) dl.innerHTML = catalog.map(function (c) { return '<option value="' + esc(c.name) + '"></option>'; }).join(''); }
+function renderCatalog() {
+  var box = $('cat-body'); if (!box) return;
+  var q = nrm($('cat-q') ? $('cat-q').value : '');
+  var list = catalog.filter(function (c) { return !q || nrm(c.name).indexOf(q) >= 0; });
+  var h = '';
+  if (!catalog.length) h = '<div class="empty">ماكو مواد معرّفة. اضغط «+ مادة جديدة».</div>';
+  else if (!list.length) h = '<div class="empty">ماكو نتيجة.</div>';
+  h += list.map(function (c) {
+    var pr = function (k, l) { return '<div class="rep-item"><span class="l">' + l + '</span><b>' + (Number(c[k]) ? money(c[k], curNow()) : '—') + '</b></div>'; };
+    return '<div class="card"><div class="row"><b>' + esc(c.name) + '</b>' + (Number(c.cost) ? '<span class="meta">شراء ' + money(c.cost, curNow()) + '</span>' : '') + '</div>' +
+      '<div class="report">' + pr('pAgent', 'سعر الوكيل') + pr('pWhole', 'سعر الجملة') + pr('pRetail', 'سعر المفرد') + '</div>' +
+      '<div class="btns"><button type="button" class="btn-line" data-act="cat-edit" data-id="' + c.id + '">✏️ تعديل</button>' +
+      '<button type="button" class="btn-line btn-danger" data-act="cat-del" data-id="' + c.id + '">🗑 حذف</button></div></div>';
+  }).join('');
+  box.innerHTML = h;
+}
+function catForm(id) {
+  var c = id ? catalog.filter(function (x) { return x.id === id; })[0] : null;
+  var v = function (k) { return c && Number(c[k]) ? esc(c[k]) : ''; };
+  openMdl(c ? 'تعديل مادة' : 'مادة جديدة',
+    '<div class="g"><input class="in" id="cm-name" maxlength="80" placeholder="اسم المادة" value="' + (c ? esc(c.name) : '') + '">' +
+    '<input class="in" id="cm-agent" inputmode="decimal" placeholder="سعر الوكيل" value="' + v('pAgent') + '">' +
+    '<input class="in" id="cm-whole" inputmode="decimal" placeholder="سعر الجملة" value="' + v('pWhole') + '">' +
+    '<input class="in" id="cm-retail" inputmode="decimal" placeholder="سعر المفرد" value="' + v('pRetail') + '">' +
+    '<input class="in" id="cm-cost" inputmode="decimal" placeholder="سعر الشراء (اختياري)" value="' + v('cost') + '">' +
+    '<p class="err" id="cm-err"></p><button type="button" class="btn" data-act="cat-save" data-id="' + (c ? c.id : '') + '">حفظ</button></div>');
+}
+function saveCat(id) {
+  var g = function (i) { return $(i).value; }, name = g('cm-name').trim();
+  if (!name) { $('cm-err').textContent = 'اكتب اسم المادة.'; return; }
+  var dup = catByName(name);
+  if (dup && dup.id !== id) { $('cm-err').textContent = 'هذي المادة معرّفة من قبل.'; return; }
+  var data = { name: name.slice(0, 80), pAgent: parseNum(g('cm-agent')) || 0, pWhole: parseNum(g('cm-whole')) || 0, pRetail: parseNum(g('cm-retail')) || 0, cost: parseNum(g('cm-cost')) || 0 };
+  var p = id ? db.collection('catalog').doc(id).update(data) : db.collection('catalog').add(Object.assign({ adId: adId, createdAt: Date.now() }, data));
+  p.then(closeMdl).catch(function (e) { $('cm-err').textContent = 'ما انحفظ: ' + (e && e.code === 'permission-denied' ? 'انشر القواعد الجديدة أول.' : (e.message || '')); });
+}
+function catXlsx() {
+  var T = function (v) { return [v == null ? '' : v, 3]; }, N = function (v) { return [Number(v) || 0, 4]; }, H = function (v) { return [v, 2]; };
+  var rows = [[[((ad && ad.shop) || 'دفتر الديون') + ' — تعريف المواد', 1]], [['التاريخ: ' + fmtDateTime(Date.now()), 0]], [], ['المادة', 'سعر الوكيل', 'سعر الجملة', 'سعر المفرد', 'سعر الشراء'].map(H)];
+  catalog.forEach(function (c) { rows.push([T(c.name), N(c.pAgent), N(c.pWhole), N(c.pRetail), N(c.cost)]); });
+  var blob = zipBlob([
+    { name: '[Content_Types].xml', data: XH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', data: XH + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="المواد" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', data: xlsxStyles() },
+    { name: 'xl/worksheets/sheet1.xml', data: sheetXml(rows, [28, 14, 14, 14, 14], 4) }
+  ], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'items-' + fmtDate(Date.now()) + '.xlsx';
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+/* ربط البيع بالتعريف */
+function curPT() { return ($('ptype') && $('ptype').value) || 'retail'; }
+function catPrice(c, pt) { return Number(c[PT_K[pt]]) || Number(c.pRetail) || Number(c.pWhole) || Number(c.pAgent) || 0; }
+function custPT(name, phone) {
+  var k = nrm(name), best = null;
+  debts.forEach(function (d) { if (d.priceType && nrm(d.name) === k && (!phone || !d.phone || d.phone === phone) && (!best || (d.createdAt || 0) > (best.createdAt || 0))) best = d; });
+  return best ? best.priceType : '';
+}
+function applyCust() {
+  var t = custPT($('dname').value, $('dphone').value.trim());
+  if ($('ptype')) { $('ptype').value = t || 'retail'; if (catSel) fillFromCat(); else syncSaleFields(); }
+}
+function fillFromCat() {
+  var c = catSel && catByName(catSel); if (!c || saleLines.length) return;
+  var q = parseNum($('cqty').value) || 1;
+  $('ditem').value = (c.name + (q !== 1 ? ' ×' + nq(q) : '')).slice(0, 40);
+  var p = catPrice(c, curPT()); if (p > 0) $('damount').value = nq(p * q);
+  if (Number(c.cost) > 0) $('dcost').value = nq(c.cost * q);
+}
+function pickCat() {
+  var c = catByName($('cpick').value);
+  if (!c) { catSel = null; return; }
+  catSel = c.name; fillFromCat();
+}
 
 /* ===== #59: المخازن ===== */
 var stores = [], sitems = [], smoves = [], unsubStk = [], openStore = {}, saleLines = [];
@@ -593,7 +703,8 @@ function renderSaleItems() {
 function syncSaleFields() {
   if (!saleLines.length) return;
   $('ditem').value = saleLines.map(function (l) { return l.name + (l.qty !== 1 ? ' ×' + nq(l.qty) : ''); }).join('، ').slice(0, 40);
-  var tot = saleLines.reduce(function (a, l) { return a + l.qty * l.price; }, 0), cost = saleLines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0);
+  var pr = function (l) { var c = catByName(l.name); return c ? catPrice(c, curPT()) : l.price; };
+  var tot = saleLines.reduce(function (a, l) { return a + l.qty * pr(l); }, 0), cost = saleLines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0);
   if (tot > 0) $('damount').value = nq(tot);
   if (cost > 0) $('dcost').value = nq(cost);
 }
@@ -624,6 +735,11 @@ function restoreStockOps(b, dd) {
   });
 }
 
+if ($('cpick')) { $('cpick').addEventListener('input', pickCat); $('cpick').addEventListener('change', pickCat); }
+if ($('cqty')) $('cqty').addEventListener('input', function () { if (catSel) fillFromCat(); });
+if ($('ptype')) $('ptype').addEventListener('change', function () { if (catSel) fillFromCat(); else syncSaleFields(); });
+if ($('dname')) $('dname').addEventListener('change', applyCust);
+if ($('cat-q')) $('cat-q').addEventListener('input', renderCatalog);
 if ($('ssrc')) $('ssrc').addEventListener('change', function () { saleLines = []; renderSaleItems(); });
 
 /* ===== #57: حساب التسديد + حفظ الكود ===== */
@@ -1070,6 +1186,7 @@ function openApp(id, data) {
   loadRequests();
   loadPay();
   listenStock(id);
+  listenCatalog(id);
   try { showTab(localStorage.getItem('mousl-debts-tab') || 'list'); } catch (e) { showTab('list'); }
 }
 
@@ -1077,6 +1194,7 @@ function logout(msg) {
   if (unsubDebts) { unsubDebts(); unsubDebts = null; }
   if (unsubReqs) { unsubReqs(); unsubReqs = null; }
   stopStock();
+  if (unsubCat) { unsubCat(); unsubCat = null; }
   ad = null; adId = null; debts = [];
   $('app').hidden = true; $('gate').hidden = false;
   $('code').value = '';
@@ -1183,6 +1301,7 @@ $('f-add').addEventListener('submit', function (e) {
       date: date,
       currency: (ad && ad.currency) || 'iqd',
       status: 'open',
+      priceType: curPT(),
       createdAt: now,
       day: dayKey(now)
     };
@@ -1235,6 +1354,8 @@ function resetAddForm() {
   $('aerr').textContent = '';
   pendingImg = ''; showPrev();
   resetSale(); applyStockUI();
+  if ($('catsale')) $('catsale').hidden = false;
+  catSel = null; if ($('cpick')) $('cpick').value = ''; if ($('cqty')) $('cqty').value = '1'; if ($('ptype')) $('ptype').value = 'retail';
 }
 
 document.addEventListener('click', function (e) {
@@ -1339,7 +1460,7 @@ document.addEventListener('click', function (e) {
     $('dnote').value = ed.note || '';
     setSaleMode(null);
     $('dedit').value = ed.id;
-    resetSale(); applyStockUI();
+    resetSale(); applyStockUI(); catSel = null; if ($('catsale')) $('catsale').hidden = true;
     $('f-add-btn').textContent = 'حفظ التعديل';
     $('aerr').textContent = '';
     showTab('add');
@@ -1404,6 +1525,11 @@ document.addEventListener('click', function (e) {
     return;
   }
   if (a === 'wkall') { weekAll = !weekAll; renderWeek(); return; }
+  if (a === 'cat-new') { catForm(''); return; }
+  if (a === 'cat-edit') { catForm(id); return; }
+  if (a === 'cat-save') { saveCat(id); return; }
+  if (a === 'cat-xlsx') { catXlsx(); return; }
+  if (a === 'cat-del') { var cd = catalog.filter(function (x) { return x.id === id; })[0]; if (cd && confirm('حذف «' + cd.name + '» من التعريف؟')) db.collection('catalog').doc(id).delete().catch(stErr); return; }
   if (a === 'st-add') { newStore(); return; }
   if (a === 'st-toggle') { if (openStore[id]) delete openStore[id]; else openStore[id] = 1; renderStock(); return; }
   if (a === 'st-ren') { renStore(id); return; }
