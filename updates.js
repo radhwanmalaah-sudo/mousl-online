@@ -1,0 +1,76 @@
+/* شنو الجديد — قائمة التحديثات حسب نوع الصفحة (#61)
+   كل سطر: id فريد، date، for = أنواع الصفحات (index, shop, seller, venue, debts, links, panel)
+   ومع shop يمكن أيضاً: sales, services, venue (نوع الإعلان). الأحدث أولاً. */
+(function () {
+  var UPDATES = [
+    { id: 'cat-1', date: '2026-12-19', for: ['debts'], t: 'تعريف المواد', d: 'تبويب «المواد»: عرّف المادة بسعر الوكيل وسعر الجملة وسعر المفرد وابحث عنها. وعند البيع اختر المادة ونوع السعر والكمية وينكتب السعر تلقائياً. نوع سعر كل زبون ينتذكّر.' },
+    { id: 'stock-1', date: '2026-12-18', for: ['debts'], t: 'المخازن', d: 'إذا فعّلتها الإدارة لك يطلع تبويب «المخازن»: مخازن متعددة، موادها، وارد وصادر ونقل بين المخازن، تقرير الموجودات، وعند البيع تختار «من المحل» أو «من مخزن» والكمية تنقص تلقائياً.' },
+    { id: 'pay-1', date: '2026-12-17', for: ['debts'], t: 'حساب التسديد وحفظ الكود', d: 'سجّل رقم حسابك مرة وحدة (من تبويب «تقرير») وينكتب برسائل المطالبة وكشف الحساب. وزر «احفظ كود الدخول» حتى ما يضيع الكود. وقائمة «طلبات» صارت محفوظة بالسحابة.' },
+    { id: 'week-1', date: '2026-12-16', for: ['debts'], t: 'مطالبات الأسبوع', d: 'كل خميس يطلع صندوق «مطالبات الأسبوع» بالزبائن اللي عليهم دين أكثر من 7 أيام مع زر تذكير واتساب، وتنبيه يوصلك إذا فعّلت الإشعار.' },
+    { id: 'stmt-1', date: '2026-12-15', for: ['debts'], t: 'كشف الحساب وصور القوائم', d: 'بعد كل تسديد يطلع كشف حساب جاهز للإرسال للزبون (صورة أو نص). وتقدر تصوّر قائمة المبيعات وتحفظها مع دين الزبون.' },
+    { id: 'seller-1', date: '2026-12-09', for: ['seller'], t: 'حسابي: الديون والتقرير', d: 'تبويب «حسابي» فيه اليوم والتقرير والديون والزبائن الموثوقين. وزر «اقبل وطلعت» واحد، ومؤقت لمّ الاستكانات ينبّهك بإشعار.' },
+    { id: 'shop-1', date: '2026-12-09', for: ['shop:sales'], t: 'الزبائن الموثوقين', d: 'الطلبات من زبائن موثوقين تطلع ✅ ومن غيرهم ⚠️، وتقدر تضيف الزبون للموثوقين بضغطة بعد الطلب.' },
+    { id: 'shop-2', date: '2026-12-06', for: ['shop:sales', 'shop:services'], t: 'شوف إعلانك عند الزبون', d: 'زر يفتح إعلانك مثل ما يشوفه الزبون، مع حالة الإعلان ورابط للنسخ. وصور المواد تطلع للزبون.' },
+    { id: 'idx-1', date: '2026-12-07', for: ['index'], t: 'البرامج المتوفرة', d: 'زر «🧩 البرامج» بالأعلى يعرض كل البرامج المتوفرة وتقدر تطلب الانضمام منها.' }
+  ];
+  var sc = document.currentScript, PAGE = (sc && sc.dataset.page) || '', SUB = '', BOT = (sc && sc.dataset.bottom) || '92';
+  var KEY = 'mousl-upd-seen-' + PAGE;
+  function tags() { return [PAGE, PAGE + ':' + SUB, SUB].filter(function (x) { return x && x.slice(-1) !== ':'; }); }
+  function mine() { var t = tags(); return UPDATES.filter(function (u) { return u.for.some(function (f) { return t.indexOf(f) >= 0; }); }); }
+  function seenId() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function unseen() {
+    var list = mine(), sid = seenId(), i = list.map(function (u) { return u.id; }).indexOf(sid);
+    if (i >= 0) return list.slice(0, i);
+    var cut = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);   // بدون سجل: الأحدث من أسبوع فقط
+    return list.filter(function (u) { return u.date >= cut; });
+  }
+  var btn = null, dot = null;
+  function refresh() {
+    var list = mine();
+    if (!btn) return;
+    btn.hidden = !list.length;
+    dot.hidden = !unseen().length;
+  }
+  function open() {
+    var list = mine(), un = unseen().map(function (u) { return u.id; });
+    var ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;direction:rtl;font-family:inherit';
+    var box = document.createElement('div');
+    box.style.cssText = 'background:var(--surface,#fff);color:var(--ink,#17201D);width:100%;max-width:560px;max-height:85vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px;box-sizing:border-box';
+    var h = document.createElement('div');
+    h.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px';
+    var ht = document.createElement('b'); ht.textContent = '🆕 شنو الجديد'; ht.style.fontSize = '18px';
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = '✕ إغلاق';
+    x.style.cssText = 'border:1px solid var(--line,#D1D9D4);background:transparent;color:inherit;border-radius:12px;padding:8px 12px;font:inherit;cursor:pointer';
+    h.appendChild(ht); h.appendChild(x); box.appendChild(h);
+    list.forEach(function (u) {
+      var c = document.createElement('div');
+      c.style.cssText = 'border:1px solid var(--line,#D1D9D4);border-radius:14px;padding:12px;margin-bottom:8px;display:grid;gap:4px';
+      var t = document.createElement('b'); t.textContent = (un.indexOf(u.id) >= 0 ? '🔴 ' : '') + u.t;
+      var d = document.createElement('div'); d.textContent = u.d; d.style.cssText = 'font-size:14px;line-height:1.6;opacity:.9';
+      var dt = document.createElement('div'); dt.textContent = u.date; dt.style.cssText = 'font-size:12px;opacity:.6';
+      c.appendChild(t); c.appendChild(d); c.appendChild(dt); box.appendChild(c);
+    });
+    if (!list.length) { var e = document.createElement('div'); e.textContent = 'ماكو تحديثات.'; box.appendChild(e); }
+    ov.appendChild(box); document.body.appendChild(ov);
+    function close() { ov.remove(); }
+    x.onclick = close; ov.onclick = function (ev) { if (ev.target === ov) close(); };
+    if (list.length) { try { localStorage.setItem(KEY, list[0].id); } catch (e2) {} }
+    refresh();
+  }
+  function mount() {
+    if (!PAGE || btn) return;
+    btn = document.createElement('button'); btn.type = 'button'; btn.id = 'mupd-btn';
+    btn.setAttribute('aria-label', 'شنو الجديد');
+    btn.style.cssText = 'position:fixed;left:10px;bottom:' + BOT + 'px;z-index:2147482000;border:1px solid var(--line,#D1D9D4);background:var(--surface,#fff);color:var(--ink,#17201D);border-radius:999px;padding:7px 12px;font:600 13px inherit;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;direction:rtl';
+    btn.textContent = '🆕 شنو الجديد';
+    dot = document.createElement('span');
+    dot.style.cssText = 'position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;background:#D62828;border:2px solid #fff';
+    btn.appendChild(dot);
+    btn.onclick = open;
+    document.body.appendChild(btn);
+    refresh();
+  }
+  window.MUpd = { setType: function (t) { SUB = String(t || ''); refresh(); }, refresh: refresh };
+  if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+})();

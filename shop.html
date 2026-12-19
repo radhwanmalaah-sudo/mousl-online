@@ -681,6 +681,7 @@ function renderAll() {
   $('shopmeta').textContent = kind + (ad.phone ? ' · ' + ad.phone : '') + (ad.text ? ' · ' + ad.text : '');
   var br = $('brand');
   if (br) br.textContent = venue ? 'مصلاوي اون لاين — صفحة صالة' : (ad.pageType === 'services' ? 'مصلاوي اون لاين — صفحة خدمات' : 'مصلاوي اون لاين — صفحة المحل');
+  try { if (window.MUpd) MUpd.setType(ad.pageType === 'venue' ? 'venue' : (ad.pageType === 'services' ? 'services' : 'sales')); } catch (e) {}
   try { document.title = (ad.shop || 'المحل') + (venue ? ' — صالة' : (ad.pageType === 'services' ? ' — خدمات' : ' — محل')); } catch (e) {}
   $('venue-tools').hidden = !venue;
   try { renderAdView(); } catch (e) {}
@@ -1266,5 +1267,6 @@ try { MIntro.mount({ key: "shop", accent: "#A6311A", last: "ابدأ", slides: [
   { art: "qr", t: "QR للطاولات", p: "اطبع QR كل طاولة وعلّقه، والزبون يمسحه ويطلب من قائمتك." }
 ] }); } catch (e) {}
 </script>
+<script src="updates.js" data-page="shop" data-bottom="92"></script>
 </body>
 </html>
