@@ -3,6 +3,7 @@
    ومع shop يمكن أيضاً: sales, services, venue (نوع الإعلان). الأحدث أولاً. */
 (function () {
   var UPDATES = [
+    { id: 'ui-1', date: '2026-12-21', for: ['index', 'shop', 'seller', 'venue', 'debts', 'links', 'panel'], t: 'أزرار أصغر', d: 'زرّي «شنو الجديد» و«كيف يشتغل» صاروا أيقونتين صغيرتين (🆕 و ؟): بشريط الصفحة العلوي إذا موجود، أو بزاوية الشاشة. ويختفون لما تفتح أي نافذة حتى ما يغطّون الحقول والأزرار.' },
     { id: 'stk-sum', date: '2026-12-20', for: ['debts'], t: 'مجموع المخازن', d: 'بأعلى تبويب المخازن يطلع مجموع قيمة كل المخازن بسعر الشراء والبيع والربح المتوقع، وكل مخزن يبين قيمته بالسعرين.' },
     { id: 'ro-1', date: '2026-12-20', for: ['debts'], t: 'الجهاز الثاني للعرض فقط', d: 'إذا دفترك مسموح له جهازين: الجهاز الرئيسي يعدّل ويضيف، والجهاز الثاني يعرض فقط (تقارير وديون ومخازن) حتى ما يصير تضارب. الإدارة تكدر تخليه تعديل كامل أو تبدّل الرئيسي.' },
     { id: 'imp-1', date: '2026-12-20', for: ['debts'], t: 'استيراد Excel وطباعة', d: 'تقدر تستورد المواد والمخازن والديون من ملف Excel بنفس أعمدة التصدير (أو من «نموذج» فاضي). قبل الحفظ تطلع معاينة بالجديد والمكرر والأخطاء. وأضفنا زر طباعة لقائمة المواد وموجودات المخازن.' },
@@ -28,7 +29,7 @@
     var cut = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);   // بدون سجل: الأحدث من أسبوع فقط
     return list.filter(function (u) { return u.date >= cut; });
   }
-  var btn = null, dot = null;
+  var btn = null, dot = null, dock = null;
   function refresh() {
     var list = mine();
     if (!btn) return;
@@ -65,23 +66,50 @@
   function mount() {
     if (!PAGE || btn) return;
     btn = document.createElement('button'); btn.type = 'button'; btn.id = 'mupd-btn';
-    btn.setAttribute('aria-label', 'شنو الجديد');
-    btn.style.cssText = 'position:fixed;left:10px;bottom:' + BOT + 'px;z-index:2147482000;border:1px solid var(--line,#D1D9D4);background:var(--surface,#fff);color:var(--ink,#17201D);border-radius:999px;padding:7px 12px;font:600 13px inherit;font-family:inherit;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;direction:rtl';
-    btn.textContent = '🆕 شنو الجديد';
+    btn.setAttribute('aria-label', 'شنو الجديد'); btn.title = 'شنو الجديد';
+    btn.style.cssText = 'position:relative;flex:none;width:34px;height:34px;padding:0;border:1px solid var(--line,#D1D9D4);background:var(--surface,#fff);color:var(--ink,#17201D);border-radius:50%;font:16px/32px inherit;font-family:inherit;text-align:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.15)';
+    btn.textContent = '🆕';
     dot = document.createElement('span');
-    dot.style.cssText = 'position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;background:#D62828;border:2px solid #fff';
+    dot.style.cssText = 'position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:#D62828;border:2px solid #fff';
     btn.appendChild(dot);
     btn.onclick = open;
-    document.body.appendChild(btn);
-    refresh();
-    // لا يغطي زر «؟ كيف يشتغل» (intro.js): يوقف فوقه إذا موجود وعلى نفس الجهة
-    function place() {
-      var q = document.querySelector('.mi-q'), b = Number(BOT) || 24;
-      if (q && !q.hidden) { var r = q.getBoundingClientRect(); if (r.height) b = Math.max(b, Math.round(window.innerHeight - r.top + 10)); }
-      btn.style.bottom = b + 'px';
+    // الأيقونتان (شنو الجديد + كيف يشتغل) بحاوية وحدة: بالهيدر إذا موجود، وإلا بالزاوية وتختفي مع النوافذ
+    dock = document.createElement('span'); dock.id = 'mupd-dock';
+    var host = document.querySelector('header.top');
+    if (host) { dock.style.cssText = 'display:inline-flex;gap:6px;align-items:center;flex:none;margin-inline-start:8px'; host.appendChild(dock);
+      // نخلي الاسم يتقلص بدل ما يزيح الأيقونات خارج الشاشة
+      var br = host.querySelector('.brand'); if (br) { br.style.minWidth = '0'; br.style.flex = '0 1 auto'; br.style.overflow = 'hidden'; var sp = br.querySelector('span'); if (sp) { sp.style.overflow = 'hidden'; sp.style.textOverflow = 'ellipsis'; sp.style.whiteSpace = 'nowrap'; } }
     }
-    place(); [500, 1500, 3500].forEach(function (t) { setTimeout(place, t); });
-    window.addEventListener('resize', place);
+    else { dock.style.cssText = 'position:fixed;left:10px;bottom:' + BOT + 'px;z-index:2147482000;display:inline-flex;gap:6px;align-items:center;direction:rtl'; document.body.appendChild(dock); }
+    dock.appendChild(btn);
+    refresh();
+    function grabQ() {
+      var q = document.querySelector('.mi-q');
+      if (!q || q.parentNode === dock) return !!q;
+      var acc = q.style.getPropertyValue('--mi') || '#0E6B5F';
+      q.style.cssText = 'position:static;flex:none;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:' + acc + ';color:#fff;font:700 17px/34px inherit;font-family:inherit;text-align:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.2)';
+      q.textContent = '؟'; q.setAttribute('aria-label', 'كيف يشتغل'); q.title = 'كيف يشتغل';
+      dock.appendChild(q); return true;
+    }
+    var n = 0, iv = setInterval(function () { if (grabQ() || ++n > 20) clearInterval(iv); }, 300);
+    // إخفاء الأيقونات العائمة لما تنفتح نافذة تغطي الشاشة
+    function modalOpen() {
+      var sel = '#mdl,.mi,dialog[open],[role=dialog],[aria-modal=true],[class*=mdl],[class*=modal],[class*=sheet],[class*=overlay],[class*=dlg],[class*=popup],[class*=backdrop],[id*=modal],[id*=sheet],[id*=overlay],[id*=dlg]';
+      var vw = window.innerWidth, vh = window.innerHeight, list = document.querySelectorAll(sel);
+      for (var i = 0; i < list.length; i++) {
+        var e = list[i]; if (dock.contains(e) || e.contains(dock) || e.hidden) continue;
+        var cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || cs.position !== 'fixed' || Number(cs.opacity) === 0) continue;
+        var r = e.getBoundingClientRect(); if (r.width >= vw * .6 && r.height >= vh * .25 && r.bottom > 0 && r.top < vh) return true;
+      }
+      return false;
+    }
+    var raf = 0;
+    function check() { raf = 0; if (host) return; dock.style.display = modalOpen() ? 'none' : 'inline-flex'; }
+    function soon() { if (!raf) raf = requestAnimationFrame(check); }
+    if (!host) {
+      try { new MutationObserver(soon).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'style', 'open'] }); } catch (e) {}
+      setInterval(check, 700); window.addEventListener('resize', soon);
+    }
   }
   window.MUpd = { setType: function (t) { SUB = String(t || ''); refresh(); }, refresh: refresh };
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
