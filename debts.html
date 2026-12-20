@@ -209,6 +209,8 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
           <button type="button" class="btn" data-act="export-csv">📥 تصدير Excel (.xlsx)</button>
           <button type="button" class="btn-line" data-act="share-csv">📤 مشاركة الملف (واتساب...)</button>
           <button type="button" class="btn-line" data-act="print-rep">🖨️ طباعة تقرير</button>
+          <button type="button" class="btn-line" data-act="imp-debts">📤 استيراد ديون من Excel</button>
+          <button type="button" class="btn-line" data-act="tpl-debts">📄 نموذج الاستيراد</button>
         </div>
         <p class="note" id="bk-last" style="margin:0"></p>
         <p class="err" id="bk-err" role="alert"></p>
@@ -236,9 +238,11 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
       <p class="note" id="rep-note"></p>
     </div>
 
+    <input type="file" id="imp-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     <div id="pane-cat" role="tabpanel" hidden>
       <h2>تعريف المواد</h2>
-      <div class="btns"><button type="button" class="btn" data-act="cat-new">+ مادة جديدة</button><button type="button" class="btn-line" data-act="cat-xlsx">📥 تصدير Excel</button></div>
+      <div class="btns"><button type="button" class="btn" data-act="cat-new">+ مادة جديدة</button><button type="button" class="btn-line" data-act="cat-xlsx">📥 تصدير Excel</button>
+        <button type="button" class="btn-line" data-act="imp-cat">📤 استيراد Excel</button><button type="button" class="btn-line" data-act="tpl-cat">📄 نموذج</button><button type="button" class="btn-line" data-act="print-cat">🖨️ طباعة</button></div>
       <input class="in" id="cat-q" placeholder="ابحث عن مادة" style="margin:10px 0">
       <div id="cat-body"></div>
     </div>
@@ -498,6 +502,268 @@ function pickCat() {
   catSel = c.name; fillFromCat();
 }
 
+
+/* ===== #63: استيراد Excel (نفس أعمدة التصدير) + طباعة ===== */
+function u16(d, o) { return d[o] | (d[o + 1] << 8); }
+function u32(d, o) { return (d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)) >>> 0; }
+function inflateRaw(u8) {
+  var ds = new DecompressionStream('deflate-raw');
+  var w = ds.writable.getWriter(); w.write(u8); w.close();
+  return new Response(ds.readable).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+}
+function zipEntries(buf) {
+  var d = new Uint8Array(buf), e = -1, i;
+  for (i = d.length - 22; i >= Math.max(0, d.length - 66000); i--) { if (u32(d, i) === 0x06054b50) { e = i; break; } }
+  if (e < 0) throw new Error('الملف مو xlsx صحيح.');
+  var n = u16(d, e + 10), p = u32(d, e + 16), map = {};
+  for (i = 0; i < n; i++) {
+    if (u32(d, p) !== 0x02014b50) break;
+    var meth = u16(d, p + 10), cs = u32(d, p + 20), nl = u16(d, p + 28), el = u16(d, p + 30), cl = u16(d, p + 32), lo = u32(d, p + 42);
+    var name = new TextDecoder().decode(d.subarray(p + 46, p + 46 + nl));
+    map[name] = { meth: meth, cs: cs, lo: lo };
+    p += 46 + nl + el + cl;
+  }
+  return { d: d, map: map };
+}
+function zipText(z, name) {
+  var en = z.map[name]; if (!en) return Promise.resolve('');
+  var d = z.d, lo = en.lo, ds = lo + 30 + u16(d, lo + 26) + u16(d, lo + 28), raw = d.subarray(ds, ds + en.cs);
+  var p = en.meth === 0 ? Promise.resolve(raw) : inflateRaw(raw);
+  return p.then(function (u) { return new TextDecoder('utf-8').decode(u); });
+}
+function colIdx(ref) { var m = /^([A-Z]+)/.exec(ref || ''), n = 0; if (!m) return 0; for (var i = 0; i < m[1].length; i++) n = n * 26 + m[1].charCodeAt(i) - 64; return n - 1; }
+function readXlsxFile(file) {
+  return file.arrayBuffer().then(function (buf) {
+    var z = zipEntries(buf), P = new DOMParser();
+    var xml = function (t) { return P.parseFromString(t, 'application/xml'); };
+    return Promise.all([zipText(z, 'xl/workbook.xml'), zipText(z, 'xl/_rels/workbook.xml.rels'), zipText(z, 'xl/sharedStrings.xml')]).then(function (a) {
+      var wb = xml(a[0]), rels = xml(a[1]), rmap = {}, ss = [];
+      [].forEach.call(rels.getElementsByTagName('Relationship'), function (r) { rmap[r.getAttribute('Id')] = r.getAttribute('Target'); });
+      if (a[2]) [].forEach.call(xml(a[2]).getElementsByTagName('si'), function (si) { ss.push([].map.call(si.getElementsByTagName('t'), function (t) { return t.textContent; }).join('')); });
+      var sheets = [].map.call(wb.getElementsByTagName('sheet'), function (s) {
+        var rid = s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+        var t = (rmap[rid] || '').replace(/^\//, ''); if (t.indexOf('xl/') !== 0) t = 'xl/' + t;
+        return { name: s.getAttribute('name'), path: t };
+      });
+      return Promise.all(sheets.map(function (s) { return zipText(z, s.path); })).then(function (txts) {
+        return sheets.map(function (s, k) {
+          var rows = [];
+          [].forEach.call(xml(txts[k]).getElementsByTagName('row'), function (r) {
+            var row = [];
+            [].forEach.call(r.getElementsByTagName('c'), function (c) {
+              var t = c.getAttribute('t'), v = '', ve = c.getElementsByTagName('v')[0];
+              if (t === 's') v = ve ? (ss[Number(ve.textContent)] || '') : '';
+              else if (t === 'inlineStr') v = [].map.call(c.getElementsByTagName('t'), function (x) { return x.textContent; }).join('');
+              else v = ve ? ve.textContent : '';
+              row[colIdx(c.getAttribute('r'))] = v;
+            });
+            var rn = Number(r.getAttribute('r')); if (rn > 0) rows[rn - 1] = row; else rows.push(row);
+          });
+          return { name: s.name, rows: rows };
+        });
+      });
+    });
+  });
+}
+function hnorm(s) { return String(s == null ? '' : s).replace(/[\s\u200f\u200e]+/g, '').replace(/[أإآ]/g, 'ا'); }
+function tableOf(rows, need) {
+  var nn = need.map(hnorm);
+  for (var i = 0; i < rows.length; i++) {
+    var h = (rows[i] || []).map(hnorm), idx = {}, ok = true;
+    for (var k = 0; k < nn.length; k++) { var j = h.indexOf(nn[k]); if (j < 0) { ok = false; break; } idx[need[k]] = j; }
+    if (ok) return { idx: idx, h: h, rows: rows.slice(i + 1), start: i + 2 };
+  }
+  return null;
+}
+function cellS(r, t, k) { var v = r[t.idx[k]]; return v == null ? '' : String(v).trim(); }
+function cellN(r, t, k) { var v = r[t.idx[k]]; if (v == null || String(v).trim() === '') return 0; var n = parseNum(v); return isNaN(n) ? NaN : n; }
+function mkXlsx(sheets) {
+  var ct = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>';
+  var files = [
+    { name: '[Content_Types].xml', data: XH + ct },
+    { name: '_rels/.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', data: XH + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + xe(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: XH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', data: xlsxStyles() }
+  ];
+  sheets.forEach(function (s, i) { files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(s.rows, s.widths, s.hdr) }); });
+  return zipBlob(files, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+function saveBlobAs(blob, name) {
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+var HD = function (arr) { return arr.map(function (v) { return [v, 2]; }); };
+var H_CAT = ['المادة', 'سعر الوكيل', 'سعر الجملة', 'سعر المفرد', 'سعر الشراء'];
+var H_STK = ['المخزن', 'المادة', 'الوحدة', 'الكمية', 'سعر الشراء', 'سعر البيع', 'قيمة (شراء)', 'قيمة (بيع)'];
+var H_DEBT = ['الاسم', 'الجوال', 'المادة', 'سعر البيع', 'المسدّد', 'المتبقي', 'الحالة', 'التاريخ', 'الكلفة', 'ملاحظة'];
+var H_MOVE = ['الاسم', 'الجوال', 'المادة', 'النوع', 'المبلغ', 'طريقة الدفع', 'التاريخ', 'ملاحظة'];
+function impTemplate(kind) {
+  var T = function (v) { return [v, 3]; }, N = function (v) { return [v, 4]; };
+  var title = function (t) { return [[[t + ' — نموذج للاستيراد', 1]], [['املأ الأعمدة تحت العناوين وارفع الملف. لا تغيّر أسماء الأعمدة.', 0]], []]; };
+  if (kind === 'cat') return saveBlobAs(mkXlsx([{ name: 'المواد', widths: [28, 14, 14, 14, 14], hdr: 4, rows: title('تعريف المواد').concat([HD(H_CAT), [T('رز عنبر'), N(7000), N(8000), N(10000), N(6000)]]) }]), 'template-items.xlsx');
+  if (kind === 'stock') return saveBlobAs(mkXlsx([{ name: 'الموجودات', widths: [20, 24, 10, 10, 13, 13, 15, 15], hdr: 4, rows: title('موجودات المخازن').concat([HD(H_STK), [T('المخزن الرئيسي'), T('رز عنبر'), T('كيس'), N(20), N(6000), N(10000)]]) }]), 'template-stock.xlsx');
+  if (kind === 'debts') return saveBlobAs(mkXlsx([
+    { name: 'ملخص المدينين', widths: [22, 15, 24, 14, 14, 14, 11, 13, 12, 28], hdr: 4, rows: title('دفتر الديون').concat([HD(H_DEBT), [T('أحمد'), T('07701234567'), T('رز'), N(30000), N(10000), N(20000), T('مفتوح'), T('2026-12-01'), N(24000), T('')]]) },
+    { name: 'الحركات', widths: [22, 15, 24, 10, 14, 14, 17, 28], hdr: 3, rows: [[['الحركات (اختياري: لتفاصيل التسديدات)', 1]], [], HD(H_MOVE), [T('أحمد'), T('07701234567'), T('رز'), T('تسديد'), N(10000), T('نقدي'), T('2026-12-05'), T('')]] }
+  ]), 'template-debts.xlsx');
+}
+var impState = null;
+function impPick(kind) {
+  if (PV || !adId) return;
+  if (kind === 'stock' && !stockOn()) { alert('المخازن غير مفعّلة.'); return; }
+  impState = { kind: kind }; var f = $('imp-file'); f.value = ''; f.click();
+}
+function impChosen() {
+  var f = $('imp-file').files[0]; if (!f || !impState) return;
+  openMdl('استيراد من Excel', '<p class="note">دا أقرأ الملف…</p>');
+  readXlsxFile(f).then(function (sheets) {
+    var k = impState.kind;
+    if (k === 'cat') return impPrepCat(sheets);
+    if (k === 'stock') return impPrepStock(sheets);
+    return fetchAllDebts().then(function (all) { return impPrepDebts(sheets, all); });
+  }).then(impShow).catch(function (e) { openMdl('استيراد من Excel', '<p class="err">ما قدرت أقرأ الملف: ' + esc(e && e.message || 'خطأ') + '</p>'); });
+}
+function impFind(sheets, need) { for (var i = 0; i < sheets.length; i++) { var t = tableOf(sheets[i].rows, need); if (t) return t; } return null; }
+function impPrepCat(sheets) {
+  var t = impFind(sheets, ['المادة', 'سعر المفرد']);
+  if (!t) throw new Error('ما لكيت أعمدة المواد (المادة، سعر المفرد). استعمل «نموذج» أو ملف تصدير المواد.');
+  var seen = {}, out = { kind: 'cat', ok: [], dup: 0, err: [] };
+  t.rows.forEach(function (r, i) {
+    var name = cellS(r, t, 'المادة'); if (!name) return;
+    var ln = t.start + i;
+    var g = function (h) { return t.h.indexOf(hnorm(h)) >= 0 ? (function () { var v = r[t.h.indexOf(hnorm(h))]; if (v == null || String(v).trim() === '') return 0; var n = parseNum(v); return isNaN(n) ? NaN : n; })() : 0; };
+    var rec = { name: name.slice(0, 80), pAgent: g('سعر الوكيل'), pWhole: g('سعر الجملة'), pRetail: g('سعر المفرد'), cost: g('سعر الشراء') };
+    if ([rec.pAgent, rec.pWhole, rec.pRetail, rec.cost].some(function (x) { return isNaN(x) || x < 0; })) { out.err.push('سطر ' + ar(ln) + ': سعر غير صحيح (' + name + ')'); return; }
+    var k = nrm(name);
+    if (seen[k] || catByName(name)) { out.dup++; return; }
+    seen[k] = 1; out.ok.push(rec);
+  });
+  return out;
+}
+function impPrepStock(sheets) {
+  var t = impFind(sheets, ['المخزن', 'المادة', 'الكمية']);
+  if (!t) throw new Error('ما لكيت أعمدة المخازن (المخزن، المادة، الكمية). استعمل «نموذج» أو ملف تصدير الموجودات.');
+  var seen = {}, out = { kind: 'stock', ok: [], dup: 0, err: [], newStores: {} };
+  var has = function (h) { return t.h.indexOf(hnorm(h)) >= 0; };
+  var num = function (r, h) { if (!has(h)) return 0; var v = r[t.h.indexOf(hnorm(h))]; if (v == null || String(v).trim() === '') return 0; var n = parseNum(v); return isNaN(n) ? NaN : n; };
+  t.rows.forEach(function (r, i) {
+    var st = cellS(r, t, 'المخزن'), name = cellS(r, t, 'المادة'), ln = t.start + i;
+    if (!name) return;
+    if (!st) { out.err.push('سطر ' + ar(ln) + ': اسم المخزن فاضي (' + name + ')'); return; }
+    var unit = has('الوحدة') ? String(r[t.h.indexOf(hnorm('الوحدة'))] || '').trim().slice(0, 20) : '';
+    var rec = { store: st.slice(0, 60), name: name.slice(0, 80), unit: unit, qty: num(r, 'الكمية'), cost: num(r, 'سعر الشراء'), price: num(r, 'سعر البيع') };
+    if ([rec.qty, rec.cost, rec.price].some(function (x) { return isNaN(x) || x < 0; })) { out.err.push('سطر ' + ar(ln) + ': رقم غير صحيح (' + name + ')'); return; }
+    var sobj = stores.filter(function (s) { return nrm(s.name) === nrm(st); })[0];
+    var key = nrm(st) + '|' + nrm(name) + '|' + nrm(unit);
+    var exists = sobj && sitems.some(function (x) { return x.storeId === sobj.id && nrm(x.name) === nrm(name) && nrm(x.unit) === nrm(unit); });
+    if (seen[key] || exists) { out.dup++; return; }
+    seen[key] = 1;
+    if (!sobj) out.newStores[nrm(st)] = st.slice(0, 60);
+    out.ok.push(rec);
+  });
+  return out;
+}
+function parseDateLoose(s) {
+  s = westernDigits(String(s || '')).trim();
+  var m = /(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/.exec(s);
+  if (m) return { date: m[1] + '-' + z2(+m[2]) + '-' + z2(+m[3]), ts: new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 12, m[5] ? +m[5] : 0).getTime() };
+  var n = Number(s);
+  if (n > 20000 && n < 80000) { var ts = Math.round((n - 25569) * 86400000) + 12 * 3600000, d = new Date(ts); return { date: fmtDate(d.getTime()), ts: d.getTime() }; }
+  return null;
+}
+function impPrepDebts(sheets, all) {
+  var t = impFind(sheets, ['الاسم', 'المادة', 'سعر البيع']);
+  if (!t) throw new Error('ما لكيت أعمدة الديون (الاسم، المادة، سعر البيع). استعمل «نموذج» أو ملف التصدير.');
+  var mv = null; sheets.forEach(function (s) { var x = tableOf(s.rows, ['الاسم', 'المادة', 'النوع', 'المبلغ']); if (x && !mv) mv = x; });
+  var has = function (tt, h) { return tt.h.indexOf(hnorm(h)) >= 0; };
+  var get = function (tt, r, h) { return has(tt, h) ? String(r[tt.h.indexOf(hnorm(h))] == null ? '' : r[tt.h.indexOf(hnorm(h))]).trim() : ''; };
+  var pays = {};
+  if (mv) mv.rows.forEach(function (r) {
+    if (get(mv, r, 'النوع') !== 'تسديد') return;
+    var amt = parseNum(get(mv, r, 'المبلغ')); if (isNaN(amt) || amt <= 0) return;
+    var key = nrm(get(mv, r, 'الاسم')) + '|' + nrm(get(mv, r, 'المادة')), md = get(mv, r, 'طريقة الدفع');
+    var dt = parseDateLoose(get(mv, r, 'التاريخ'));
+    (pays[key] = pays[key] || []).push({ amount: amt, method: md === 'إلكتروني' ? 'electronic' : 'cash', at: dt ? dt.ts : 0 });
+  });
+  var existing = {};
+  all.forEach(function (d) { existing[nrm(d.name) + '|' + nrm(d.item) + '|' + (d.date || '') + '|' + (Number(d.amount) || 0)] = 1; });
+  var out = { kind: 'debts', ok: [], dup: 0, err: [] }, seen = {};
+  t.rows.forEach(function (r, i) {
+    var name = get(t, r, 'الاسم'), ln = t.start + i;
+    if (!name || name === 'المجموع') return;
+    var amount = parseNum(get(t, r, 'سعر البيع')), paid = has(t, 'المسدّد') ? parseNum(get(t, r, 'المسدّد')) : 0, cost = has(t, 'الكلفة') ? parseNum(get(t, r, 'الكلفة')) : 0;
+    if (isNaN(paid)) paid = 0; if (isNaN(cost)) cost = 0;
+    if (isNaN(amount) || amount <= 0) { out.err.push('سطر ' + ar(ln) + ': سعر البيع غير صحيح (' + name + ')'); return; }
+    if (paid > amount) paid = amount;
+    var dt = parseDateLoose(get(t, r, 'التاريخ')), item = get(t, r, 'المادة');
+    var rec = { name: name.slice(0, 200), phone: get(t, r, 'الجوال').slice(0, 30), item: item.slice(0, 80), amount: amount, paid: paid, cost: cost, date: dt ? dt.date : fmtDate(Date.now()), ts: dt ? dt.ts : Date.now(), note: get(t, r, 'ملاحظة').slice(0, 200), status: get(t, r, 'الحالة') === 'مسدّد' || paid >= amount ? 'paid' : 'open' };
+    var dk = nrm(name) + '|' + nrm(item) + '|' + rec.date + '|' + amount;
+    if (existing[dk] || seen[dk]) { out.dup++; return; }
+    seen[dk] = 1;
+    var pl = pays[nrm(name) + '|' + nrm(item)] || [], sum = 0, list = [];
+    pl.forEach(function (p) { if (sum + p.amount <= paid + 0.01) { sum += p.amount; list.push({ amount: p.amount, method: p.method, at: p.at || rec.ts }); } });
+    if (paid - sum > 0.01) list.push({ amount: Math.round((paid - sum) * 100) / 100, method: 'cash', at: rec.ts });
+    rec.payments = list;
+    if (pl.length) pays[nrm(name) + '|' + nrm(item)] = [];
+    out.ok.push(rec);
+  });
+  return out;
+}
+function impShow(o) {
+  impState.out = o;
+  var L = { cat: 'مادة', stock: 'مادة مخزنية', debts: 'دين' }[o.kind];
+  var h = '<div class="report"><div class="rep-item"><span class="l">جديد (يندخل)</span><b>' + ar(o.ok.length) + '</b></div><div class="rep-item"><span class="l">مكرر (يتخطى)</span><b>' + ar(o.dup) + '</b></div><div class="rep-item"><span class="l">فيه خطأ (يتخطى)</span><b>' + ar(o.err.length) + '</b></div></div>';
+  if (o.kind === 'stock') { var ns = Object.keys(o.newStores).map(function (k) { return o.newStores[k]; }); if (ns.length) h += '<p class="note">مخازن جديدة تنفتح: <b>' + esc(ns.join('، ')) + '</b></p>'; }
+  if (o.err.length) h += '<div class="card"><b>الأخطاء</b>' + o.err.slice(0, 30).map(function (e) { return '<div class="meta">' + esc(e) + '</div>'; }).join('') + (o.err.length > 30 ? '<div class="meta">…و ' + ar(o.err.length - 30) + ' غيرها</div>' : '') + '</div>';
+  if (o.ok.length > 500) h += '<p class="err">الحد ٥٠٠ سطر بالمرة الوحدة. يندخل أول ٥٠٠ بس، وكرّر الاستيراد للباقي.</p>';
+  h += o.ok.length ? '<div class="btns"><button type="button" class="btn" data-act="imp-go">✔ استورد ' + ar(Math.min(500, o.ok.length)) + ' ' + L + '</button></div>' : '<p class="note">ماكو شي جديد للاستيراد.</p>';
+  h += '<p class="err" id="imp-err"></p>';
+  openMdl('معاينة الاستيراد', h);
+}
+function chunkCommit(ops, i) {
+  i = i || 0;
+  if (i >= ops.length) return Promise.resolve();
+  var b = db.batch(); ops.slice(i, i + 380).forEach(function (f) { f(b); });
+  return b.commit().then(function () { return chunkCommit(ops, i + 380); });
+}
+function impGo() {
+  var o = impState && impState.out; if (!o) return;
+  var rows = o.ok.slice(0, 500), ops = [], now = Date.now();
+  if (o.kind === 'cat') rows.forEach(function (r, i) { var ref = db.collection('catalog').doc(); ops.push(function (b) { b.set(ref, Object.assign({ adId: adId, createdAt: now + i }, r)); }); });
+  else if (o.kind === 'stock') {
+    var sid = {}; stores.forEach(function (s) { sid[nrm(s.name)] = s.id; });
+    Object.keys(o.newStores).forEach(function (k) { var ref = db.collection('stores').doc(); sid[k] = ref.id; ops.push(function (b) { b.set(ref, { adId: adId, name: o.newStores[k], createdAt: now }); }); });
+    rows.forEach(function (r, i) {
+      var ref = db.collection('stockItems').doc(), c = catByName(r.name), s = sid[nrm(r.store)];
+      var data = { adId: adId, storeId: s, name: r.name, unit: r.unit, qty: nq(r.qty), cost: r.cost, price: r.price, min: 0, createdAt: now + i };
+      if (c) data.catId = c.id;
+      ops.push(function (b) { b.set(ref, data); });
+      if (r.qty > 0) ops.push(function (b) { b.set(db.collection('stockMoves').doc(), { adId: adId, storeId: s, storeName: r.store, itemId: ref.id, itemName: r.name, type: 'in', qty: nq(r.qty), note: 'استيراد Excel', at: now + i }); });
+    });
+  } else rows.forEach(function (r, i) {
+    var ref = db.collection('debts').doc(), cash = 0, card = 0;
+    r.payments.forEach(function (p) { if (p.method === 'electronic') card += p.amount; else cash += p.amount; });
+    var d = { adId: adId, name: r.name, phone: r.phone, item: r.item, amount: r.amount, cost: r.cost, paid: r.paid, cashPaid: cash, cardPaid: card, note: r.note, date: r.date, currency: (ad && ad.currency) || 'iqd', status: r.status, payments: r.payments, priceType: 'retail', createdAt: r.ts + i, day: dayKey(r.ts) };
+    ops.push(function (b) { b.set(ref, d); });
+  });
+  $('imp-err').textContent = '';
+  chunkCommit(ops).then(function () { closeMdl(); alert('تم الاستيراد: ' + rows.length); impState = null; }).catch(function (e) { $('imp-err').textContent = 'ما انحفظ: ' + (e && e.code === 'permission-denied' ? 'انشر القواعد الجديدة أول.' : (e.message || '')); });
+}
+/* طباعة المواد والمخازن */
+function printHtml(h) { $('print-root').innerHTML = h; setTimeout(function () { window.print(); }, 150); }
+function printCat() {
+  var cur = curNow();
+  printHtml('<h1>' + esc((ad && ad.shop) || 'دفتر الديون') + ' — تعريف المواد</h1><div>التاريخ: ' + esc(fmtDateTime(Date.now())) + '</div><table><tr><th>المادة</th><th>سعر الوكيل</th><th>سعر الجملة</th><th>سعر المفرد</th>' + (stockOn() ? '<th>الموجود</th>' : '') + '</tr>' +
+    catalog.map(function (c) { var p = function (k) { return Number(c[k]) ? money(c[k], cur) : '—'; }; return '<tr><td>' + esc(c.name) + '</td><td>' + p('pAgent') + '</td><td>' + p('pWhole') + '</td><td>' + p('pRetail') + '</td>' + (stockOn() ? '<td>' + qstr(itemsOfCat(c).reduce(function (a, i) { return a + nq(i.qty); }, 0)) + '</td>' : '') + '</tr>'; }).join('') + '</table>');
+}
+function printStock() {
+  var cur = curNow(), tc = 0, ts = 0, rows = '';
+  stores.forEach(function (s) { storeStats(s.id).items.forEach(function (i) { var c = nq(i.qty) * (Number(i.cost) || 0), v = nq(i.qty) * (Number(i.price) || 0); tc += c; ts += v; rows += '<tr><td>' + esc(s.name) + '</td><td>' + esc(i.name) + '</td><td>' + esc(i.unit || '') + '</td><td>' + qstr(i.qty) + '</td><td>' + money(c, cur) + '</td><td>' + money(v, cur) + '</td></tr>'; }); });
+  printHtml('<h1>' + esc((ad && ad.shop) || 'دفتر الديون') + ' — موجودات المخازن</h1><div>التاريخ: ' + esc(fmtDateTime(Date.now())) + '</div><div class="sum"><span>قيمة (شراء): <b>' + money(tc, cur) + '</b></span><span>قيمة (بيع): <b>' + money(ts, cur) + '</b></span></div><table><tr><th>المخزن</th><th>المادة</th><th>الوحدة</th><th>الكمية</th><th>قيمة (شراء)</th><th>قيمة (بيع)</th></tr>' + rows + '</table>');
+}
+
 /* ===== #59: المخازن ===== */
 var stores = [], sitems = [], smoves = [], unsubStk = [], openStore = {}, saleLines = [];
 function stockOn() { return !!(ad && ad.stockEnabled); }
@@ -539,7 +805,8 @@ function renderStock() {
   var box = $('stock-body'); if (!box) return;
   var h = '<div class="btns"><button type="button" class="btn" data-act="st-add">+ مخزن جديد</button>' +
     '<button type="button" class="btn-line" data-act="st-rep">📊 تقرير الموجودات</button>' +
-    '<button type="button" class="btn-line" data-act="st-moves">🧾 سجل الحركات</button></div>';
+    '<button type="button" class="btn-line" data-act="st-moves">🧾 سجل الحركات</button>' +
+    '<button type="button" class="btn-line" data-act="imp-stock">📤 استيراد Excel</button><button type="button" class="btn-line" data-act="tpl-stock">📄 نموذج</button><button type="button" class="btn-line" data-act="print-stock">🖨️ طباعة</button></div>';
   if (!stores.length) h += '<div class="empty">ماكو مخازن. اضغط «+ مخزن جديد» وسمّه (مثال: مخزن الرئيسي).</div>';
   stores.forEach(function (s) {
     var st = storeStats(s.id), open = !!openStore[s.id];
@@ -786,6 +1053,7 @@ if ($('cqty')) $('cqty').addEventListener('input', function () { if (catSel) fil
 if ($('ptype')) $('ptype').addEventListener('change', function () { if (catSel) fillFromCat(); else syncSaleFields(); });
 if ($('dname')) $('dname').addEventListener('change', applyCust);
 if ($('cat-q')) $('cat-q').addEventListener('input', renderCatalog);
+if ($('imp-file')) $('imp-file').addEventListener('change', impChosen);
 document.addEventListener('change', function (e) {
   if (e.target && e.target.id === 'cm-stk') { var on = !!e.target.value; $('cm-sq').hidden = !on; $('cm-su').hidden = !on; }
 });
@@ -1574,6 +1842,11 @@ document.addEventListener('click', function (e) {
     return;
   }
   if (a === 'wkall') { weekAll = !weekAll; renderWeek(); return; }
+  if (a === 'imp-cat' || a === 'imp-stock' || a === 'imp-debts') { impPick(a.slice(4)); return; }
+  if (a === 'tpl-cat' || a === 'tpl-stock' || a === 'tpl-debts') { impTemplate(a.slice(4)); return; }
+  if (a === 'imp-go') { impGo(); return; }
+  if (a === 'print-cat') { printCat(); return; }
+  if (a === 'print-stock') { printStock(); return; }
   if (a === 'cat-new') { catForm(''); return; }
   if (a === 'cat-edit') { catForm(id); return; }
   if (a === 'cat-save') { saveCat(id); return; }
