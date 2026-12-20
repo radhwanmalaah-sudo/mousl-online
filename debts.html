@@ -809,10 +809,14 @@ function renderStock() {
     '<button type="button" class="btn-line" data-act="st-rep">📊 تقرير الموجودات</button>' +
     '<button type="button" class="btn-line" data-act="st-moves">🧾 سجل الحركات</button>' +
     '<button type="button" class="btn-line" data-act="imp-stock">📤 استيراد Excel</button><button type="button" class="btn-line" data-act="tpl-stock">📄 نموذج</button><button type="button" class="btn-line" data-act="print-stock">🖨️ طباعة</button></div>';
+  var gc = 0, gs = 0, noP = 0;
+  sitems.forEach(function (i) { gc += nq(i.qty) * (Number(i.cost) || 0); gs += nq(i.qty) * (Number(i.price) || 0); if (nq(i.qty) > 0 && !(Number(i.cost) > 0 && Number(i.price) > 0)) noP++; });
+  if (stores.length) h += '<div class="report"><div class="rep-item"><span class="l">قيمة المخازن (شراء)</span><b>' + money(gc, curNow()) + '</b></div><div class="rep-item"><span class="l">قيمة المخازن (بيع)</span><b>' + money(gs, curNow()) + '</b></div><div class="rep-item"><span class="l">الربح المتوقع</span><b>' + money(gs - gc, curNow()) + '</b></div><div class="rep-item"><span class="l">المخازن / المواد</span><b>' + ar(stores.length) + ' / ' + ar(sitems.length) + '</b></div></div>' +
+    (noP ? '<p class="note" style="margin:0 0 8px">⚠️ ' + ar(noP) + ' مادة بدون سعر شراء أو بيع، فالمجموع والربح ناقصين.</p>' : '');
   if (!stores.length) h += '<div class="empty">ماكو مخازن. اضغط «+ مخزن جديد» وسمّه (مثال: مخزن الرئيسي).</div>';
   stores.forEach(function (s) {
     var st = storeStats(s.id), open = !!openStore[s.id];
-    h += '<div class="card"><div class="row" data-act="st-toggle" data-id="' + s.id + '" style="cursor:pointer"><b>' + (open ? '▾ ' : '▸ ') + esc(s.name) + '</b><span class="meta">' + ar(st.n) + ' مادة · ' + money(st.sale, curNow()) + '</span></div>';
+    h += '<div class="card"><div class="row" data-act="st-toggle" data-id="' + s.id + '" style="cursor:pointer"><b>' + (open ? '▾ ' : '▸ ') + esc(s.name) + '</b><span class="meta">' + ar(st.n) + ' مادة</span></div><div class="meta">شراء ' + money(st.cost, curNow()) + ' · بيع ' + money(st.sale, curNow()) + '</div>';
     if (open) {
       h += '<div class="btns"><button type="button" class="btn" data-act="it-new" data-id="' + s.id + '">+ مادة</button>' +
         '<button type="button" class="btn-line" data-act="st-ren" data-id="' + s.id + '">تسمية</button>' +
