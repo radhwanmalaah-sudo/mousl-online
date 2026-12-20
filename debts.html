@@ -388,14 +388,34 @@ function renderCatalog() {
   var h = '';
   if (!catalog.length) h = '<div class="empty">ماكو مواد معرّفة. اضغط «+ مادة جديدة».</div>';
   else if (!list.length) h = '<div class="empty">ماكو نتيجة.</div>';
+  var lastL = '';
   h += list.map(function (c) {
+    var L = letterOf(c.name), head = '';
+    if (L !== lastL) { lastL = L; head = '<div class="meta" style="font-weight:700;padding:4px 2px;color:var(--tea)">' + esc(L) + '</div>'; }
     var pr = function (k, l) { return '<div class="rep-item"><span class="l">' + l + '</span><b>' + (Number(c[k]) ? money(c[k], curNow()) : '—') + '</b></div>'; };
-    return '<div class="card"><div class="row"><b>' + esc(c.name) + '</b>' + (Number(c.cost) ? '<span class="meta">شراء ' + money(c.cost, curNow()) + '</span>' : '') + '</div>' +
-      '<div class="report">' + pr('pAgent', 'سعر الوكيل') + pr('pWhole', 'سعر الجملة') + pr('pRetail', 'سعر المفرد') + '</div>' +
+    return head + '<div class="card"><div class="row"><b>' + esc(c.name) + '</b>' + (Number(c.cost) ? '<span class="meta">شراء ' + money(c.cost, curNow()) + '</span>' : '') + '</div>' +
+      '<div class="report">' + pr('pAgent', 'سعر الوكيل') + pr('pWhole', 'سعر الجملة') + pr('pRetail', 'سعر المفرد') + '</div>' + catStockHtml(c) +
       '<div class="btns"><button type="button" class="btn-line" data-act="cat-edit" data-id="' + c.id + '">✏️ تعديل</button>' +
       '<button type="button" class="btn-line btn-danger" data-act="cat-del" data-id="' + c.id + '">🗑 حذف</button></div></div>';
   }).join('');
   box.innerHTML = h;
+}
+function letterOf(n) {
+  var ch = String(n || '').trim().charAt(0) || '#';
+  ch = ch.replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  return /[a-z]/i.test(ch) ? ch.toUpperCase() : ch;
+}
+function itemsOfCat(c) {
+  var n = nrm(c.name);
+  return sitems.filter(function (i) { return i.catId ? i.catId === c.id : nrm(i.name) === n; });
+}
+function catStockHtml(c) {
+  if (!stockOn()) return '';
+  var its = itemsOfCat(c);
+  if (!its.length) return '<div class="meta">📦 غير مخزّنة</div>';
+  var tot = its.reduce(function (a, i) { return a + nq(i.qty); }, 0);
+  return '<div class="meta"><b>📦 الموجود بالمخازن: ' + qstr(tot) + '</b></div>' +
+    its.map(function (i) { return '<div class="row meta"><span>' + esc((storeById(i.storeId) || {}).name || '—') + '</span><span>' + qstr(i.qty) + ' ' + esc(i.unit || '') + '</span></div>'; }).join('');
 }
 function catForm(id) {
   var c = id ? catalog.filter(function (x) { return x.id === id; })[0] : null;
@@ -406,6 +426,9 @@ function catForm(id) {
     '<input class="in" id="cm-whole" inputmode="decimal" placeholder="سعر الجملة" value="' + v('pWhole') + '">' +
     '<input class="in" id="cm-retail" inputmode="decimal" placeholder="سعر المفرد" value="' + v('pRetail') + '">' +
     '<input class="in" id="cm-cost" inputmode="decimal" placeholder="سعر الشراء (اختياري)" value="' + v('cost') + '">' +
+    ((!c && stockOn()) ? '<label class="f" for="cm-stk">التخزين</label><select class="in" id="cm-stk"><option value="">بدون مخزن</option>' + stores.map(function (s) { return '<option value="' + s.id + '">بالمخزن: ' + esc(s.name) + '</option>'; }).join('') + '</select>' +
+      '<input class="in" id="cm-sq" inputmode="decimal" placeholder="الكمية بالمخزن" hidden>' +
+      '<input class="in" id="cm-su" maxlength="20" placeholder="الوحدة (كيس، علبة…) اختياري" hidden>' : '') +
     '<p class="err" id="cm-err"></p><button type="button" class="btn" data-act="cat-save" data-id="' + (c ? c.id : '') + '">حفظ</button></div>');
 }
 function saveCat(id) {
@@ -414,7 +437,23 @@ function saveCat(id) {
   var dup = catByName(name);
   if (dup && dup.id !== id) { $('cm-err').textContent = 'هذي المادة معرّفة من قبل.'; return; }
   var data = { name: name.slice(0, 80), pAgent: parseNum(g('cm-agent')) || 0, pWhole: parseNum(g('cm-whole')) || 0, pRetail: parseNum(g('cm-retail')) || 0, cost: parseNum(g('cm-cost')) || 0 };
-  var p = id ? db.collection('catalog').doc(id).update(data) : db.collection('catalog').add(Object.assign({ adId: adId, createdAt: Date.now() }, data));
+  var p;
+  if (id) {
+    var cb = db.batch();
+    cb.update(db.collection('catalog').doc(id), data);
+    sitems.filter(function (i) { return i.catId === id && i.name !== data.name; }).forEach(function (i) { cb.update(db.collection('stockItems').doc(i.id), { name: data.name }); });
+    p = cb.commit();
+  } else {
+    var cref = db.collection('catalog').doc(), cb2 = db.batch(), sid = $('cm-stk') ? $('cm-stk').value : '';
+    cb2.set(cref, Object.assign({ adId: adId, createdAt: Date.now() }, data));
+    if (sid) {
+      var sq = parseNum($('cm-sq').value); if (isNaN(sq) || sq < 0) sq = 0;
+      var sref = db.collection('stockItems').doc();
+      cb2.set(sref, { adId: adId, storeId: sid, name: data.name, unit: ($('cm-su').value || '').trim().slice(0, 20), qty: nq(sq), cost: data.cost, price: data.pRetail, min: 0, catId: cref.id, createdAt: Date.now() });
+      if (sq > 0) cb2.set(db.collection('stockMoves').doc(), mvDoc('in', { id: sref.id, storeId: sid, name: data.name }, sq, 'رصيد افتتاحي من التعريف'));
+    }
+    p = cb2.commit();
+  }
   p.then(closeMdl).catch(function (e) { $('cm-err').textContent = 'ما انحفظ: ' + (e && e.code === 'permission-denied' ? 'انشر القواعد الجديدة أول.' : (e.message || '')); });
 }
 function catXlsx() {
@@ -480,11 +519,11 @@ function listenStock(id) {
   var by = function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); };
   unsubStk.push(db.collection('stores').where('adId', '==', id).onSnapshot(function (s) {
     if (id !== adId) return;
-    stores = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(by); renderStock(); renderSaleSrc();
+    stores = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(by); renderStock(); renderSaleSrc(); renderCatalog();
   }, function () {}));
   unsubStk.push(db.collection('stockItems').where('adId', '==', id).onSnapshot(function (s) {
     if (id !== adId) return;
-    sitems = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(by); renderStock(); renderSaleItems();
+    sitems = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(by); renderStock(); renderSaleItems(); renderCatalog();
   }, function () {}));
   var mv = function (s) { if (id !== adId) return; smoves = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); }); };
   unsubStk.push(db.collection('stockMoves').where('adId', '==', id).orderBy('at', 'desc').limit(150).onSnapshot(mv, function () {
@@ -554,7 +593,7 @@ function itemForm(storeId, itemId) {
   var it = itemId ? itemById(itemId) : null;
   var v = function (k, d) { return it && it[k] != null ? esc(it[k]) : d; };
   openMdl(it ? 'تعديل مادة' : 'مادة جديدة',
-    '<div class="g"><input class="in" id="im-name" maxlength="80" placeholder="اسم المادة" value="' + v('name', '') + '">' +
+    '<div class="g"><input class="in" id="im-name" list="cdl" maxlength="80" autocomplete="off" placeholder="اسم المادة (اختر من التعريف أو اكتب)" value="' + v('name', '') + '">' +
     '<input class="in" id="im-unit" maxlength="20" placeholder="الوحدة (كيس، علبة، قطعة…)" value="' + v('unit', '') + '">' +
     '<label class="f" for="im-qty">' + (it ? 'الكمية الحالية (تغييرها يسجّل جرد)' : 'الكمية الافتتاحية') + '</label>' +
     '<input class="in" id="im-qty" inputmode="decimal" value="' + (it ? esc(nq(it.qty)) : '0') + '">' +
@@ -564,12 +603,19 @@ function itemForm(storeId, itemId) {
     '<p class="err" id="im-err"></p>' +
     '<button type="button" class="btn" data-act="it-save" data-id="' + (it ? it.id : '') + '" data-s="' + esc(storeId) + '">حفظ</button></div>');
 }
+document.addEventListener('change', function (e) {
+  if (!e.target || e.target.id !== 'im-name') return;
+  var c = catByName(e.target.value); if (!c) return;
+  if ($('im-price') && !$('im-price').value && Number(c.pRetail)) $('im-price').value = c.pRetail;
+  if ($('im-cost') && !$('im-cost').value && Number(c.cost)) $('im-cost').value = c.cost;
+});
 function saveItem(itemId, storeId) {
   var name = $('im-name').value.trim(), unit = $('im-unit').value.trim();
   var qty = parseNum($('im-qty').value), cost = parseNum($('im-cost').value) || 0, price = parseNum($('im-price').value) || 0, min = parseNum($('im-min').value) || 0;
   if (!name) { $('im-err').textContent = 'اكتب اسم المادة.'; return; }
   if (isNaN(qty) || qty < 0) { $('im-err').textContent = 'الكمية غير صحيحة.'; return; }
   var b = db.batch(), data = { name: name.slice(0, 80), unit: unit.slice(0, 20), cost: cost, price: price, min: min };
+  var lc = catByName(name); if (lc) data.catId = lc.id;
   if (itemId) {
     var it = itemById(itemId); if (!it) return;
     var diff = nq(qty - nq(it.qty));
@@ -703,7 +749,7 @@ function renderSaleItems() {
 function syncSaleFields() {
   if (!saleLines.length) return;
   $('ditem').value = saleLines.map(function (l) { return l.name + (l.qty !== 1 ? ' ×' + nq(l.qty) : ''); }).join('، ').slice(0, 40);
-  var pr = function (l) { var c = catByName(l.name); return c ? catPrice(c, curPT()) : l.price; };
+  var pr = function (l) { var si = itemById(l.itemId), c = (si && si.catId && catalog.filter(function (x) { return x.id === si.catId; })[0]) || catByName(l.name); return c ? catPrice(c, curPT()) : l.price; };
   var tot = saleLines.reduce(function (a, l) { return a + l.qty * pr(l); }, 0), cost = saleLines.reduce(function (a, l) { return a + l.qty * l.cost; }, 0);
   if (tot > 0) $('damount').value = nq(tot);
   if (cost > 0) $('dcost').value = nq(cost);
@@ -740,6 +786,9 @@ if ($('cqty')) $('cqty').addEventListener('input', function () { if (catSel) fil
 if ($('ptype')) $('ptype').addEventListener('change', function () { if (catSel) fillFromCat(); else syncSaleFields(); });
 if ($('dname')) $('dname').addEventListener('change', applyCust);
 if ($('cat-q')) $('cat-q').addEventListener('input', renderCatalog);
+document.addEventListener('change', function (e) {
+  if (e.target && e.target.id === 'cm-stk') { var on = !!e.target.value; $('cm-sq').hidden = !on; $('cm-su').hidden = !on; }
+});
 if ($('ssrc')) $('ssrc').addEventListener('change', function () { saleLines = []; renderSaleItems(); });
 
 /* ===== #57: حساب التسديد + حفظ الكود ===== */
