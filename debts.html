@@ -94,6 +94,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
 .instbox { margin-top: 10px; text-align: center; }
 .instbox .hint { margin: 6px 0 0; font-size: 12px; color: var(--ink-2); }
 [hidden] { display: none !important; }
+body.ro [data-tab=add]{display:none!important}
 </style>
 <script>try{var __t=JSON.parse(localStorage.getItem('mousl-themecss')||'null');if(__t&&__t.css){var __s=document.createElement('style');__s.id='themecss';__s.textContent=__t.css;document.head.appendChild(__s);var __m=document.querySelector('meta[name="theme-color"]');if(__m&&__t.meta)__m.setAttribute('content',__t.meta)}}catch(e){}</script>
 </head>
@@ -113,6 +114,7 @@ h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink
 
   <section id="app" hidden>
     <div class="offbar" id="off-bar" role="status" hidden></div>
+    <div class="offbar" id="ro-bar" role="status" hidden style="background:#FDEFD6;color:#7A4B00">🔒 عرض فقط — هذا الجهاز الثاني. التعديل والإضافة من الجهاز الرئيسي فقط.</div>
     <div class="card">
       <div class="shop" id="shopname"></div>
       <div class="meta" id="shopmeta"></div>
@@ -1066,12 +1068,22 @@ function loadPay() {
   db.collection('adPrivate').doc(adId).get().then(function (d) {
     var v = d.data() || {};
     payInfo = { payType: v.payType || '', payNo: v.payNo || '', payName: v.payName || '' };
-    devInfo = { devices: Number(v.devices) || 0, uid: v.uid || '', uid2: v.uid2 || '', code: v.code || '' };
+    devInfo = { devices: Number(v.devices) || 0, uid: v.uid || '', uid2: v.uid2 || '', code: v.code || '', secondFull: v.secondFull === true };
+    applyRO();
     if ($('paytype')) { $('paytype').value = payInfo.payType || 'ماستر كارد'; $('payno').value = payInfo.payNo; $('payname').value = payInfo.payName; }
     var dn = $('dev-note');
     if (dn) dn.textContent = devInfo.devices > 0 ? 'الأجهزة المسجّلة: ' + ar((devInfo.uid ? 1 : 0) + (devInfo.uid2 ? 1 : 0)) + ' من ' + ar(devInfo.devices) : '';
   }).catch(function () {});
 }
+var viewOnly = false;
+function applyRO() {
+  var me = auth.currentUser && auth.currentUser.uid;
+  viewOnly = !!(me && devInfo.devices > 0 && devInfo.uid2 === me && devInfo.uid !== me && !devInfo.secondFull);
+  if ($('ro-bar')) $('ro-bar').hidden = !viewOnly;
+  document.body.classList.toggle('ro', viewOnly);
+  if (viewOnly && $('pane-add') && !$('pane-add').hidden) showTab('list');
+}
+var RO_OK = { tab: 1, toggle: 1, logout: 1, install: 1, 'export-csv': 1, 'share-csv': 1, 'print-rep': 1, 'mdl-close': 1, imgview: 1, wkall: 1, 'st-toggle': 1, 'st-rep': 1, 'st-moves': 1, 'st-xlsx': 1, 'cat-xlsx': 1, 'tpl-cat': 1, 'tpl-stock': 1, 'tpl-debts': 1, 'print-cat': 1, 'print-stock': 1, stmt: 1, 'stmt-toggle': 1, 'stmt-text': 1, 'stmt-share': 1, 'code-save': 1 };
 function payLine() {
   if (!payInfo.payNo) return '';
   return 'للتسديد (' + (payInfo.payType || 'حساب') + '): ' + payInfo.payNo + (payInfo.payName ? ' — ' + payInfo.payName : '');
@@ -1510,6 +1522,7 @@ function openApp(id, data) {
 function logout(msg) {
   if (unsubDebts) { unsubDebts(); unsubDebts = null; }
   if (unsubReqs) { unsubReqs(); unsubReqs = null; }
+  viewOnly = false; document.body.classList.remove('ro'); if ($('ro-bar')) $('ro-bar').hidden = true;
   stopStock();
   if (unsubCat) { unsubCat(); unsubCat = null; }
   ad = null; adId = null; debts = [];
@@ -1564,6 +1577,7 @@ $('f-login').addEventListener('submit', function (e) {
 
 $('f-add').addEventListener('submit', function (e) {
   e.preventDefault();
+  if (viewOnly) return;
   if (!adId || !auth.currentUser) return;
   var name = $('dname').value.trim();
   var phone = $('dphone').value.trim().replace(/[\s-]/g, '');
@@ -1679,6 +1693,7 @@ document.addEventListener('click', function (e) {
   var t = e.target.closest('[data-act]');
   if (!t) return;
   var a = t.dataset.act, id = t.dataset.id;
+  if (viewOnly && !RO_OK[a]) { alert('عرض فقط: هذا الجهاز الثاني. اعمل التعديل من الجهاز الرئيسي.'); return; }
   if (a === 'tab') { if (t.dataset.tab === 'add' && !$('prevbox').hidden) resetAddForm(); showTab(t.dataset.tab); return; }
   if (a === 'toggle') { var kk = t.dataset.k; if (openKeys[kk]) delete openKeys[kk]; else openKeys[kk] = 1; renderList(); return; }
   if (a === 'logout') { logout(); return; }
@@ -2209,6 +2224,7 @@ function renderRequests() {
 }
 if ($('f-req')) $('f-req').addEventListener('submit', function (e) {
   e.preventDefault();
+  if (viewOnly) return;
   var name = $('rname').value.trim();
   if (!name) return;
   var rq = { adId: adId, name: name.slice(0, 80), phone: $('rphone').value.trim().slice(0, 20), note: $('rnote').value.trim().slice(0, 200), at: Date.now() };

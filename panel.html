@@ -458,7 +458,9 @@ function devBtns(a) {
   var p = adPriv[a.id] || {}, n = Number(p.devices) || 0, used = (p.uid ? 1 : 0) + (p.uid2 ? 1 : 0);
   return '<button class="btn-line" data-act="stk" data-id="' + a.id + '">المخازن: ' + (a.stockEnabled ? 'مفعّل ✓' : 'غير مفعّل') + '</button>' +
     '<button class="btn-line" data-act="adev" data-id="' + a.id + '">الأجهزة: ' + (n ? ar(used) + '/' + ar(n) : 'بدون حد') + ' (غيّر)</button>' +
-    (n ? '<button class="btn-line" data-act="adevreset" data-id="' + a.id + '">تصفير الأجهزة</button>' : '');
+    (n ? '<button class="btn-line" data-act="adevreset" data-id="' + a.id + '">تصفير الأجهزة</button>' : '') +
+    (n >= 2 ? '<button class="btn-line" data-act="adsf" data-id="' + a.id + '">الجهاز الثاني: ' + (p.secondFull ? 'تعديل كامل' : 'عرض فقط') + ' (غيّر)</button>' : '') +
+    (n >= 2 && p.uid && p.uid2 ? '<button class="btn-line" data-act="adswap" data-id="' + a.id + '">🔁 تبديل الجهاز الرئيسي</button>' : '');
 }
 var glics = [];
 var GRADES_LINK = 'https://mosulonline.com/grades.html';
@@ -977,6 +979,18 @@ document.addEventListener('click', function (e) {
     var up = { devices: nn };
     if (nn !== 2) up.uid2 = '';
     db.collection('adPrivate').doc(id).update(up).catch(function (e) { alert(e.message || 'ما تغيّر'); });
+    return;
+  }
+  else if (a === 'adsf') {
+    var sp = adPriv[id] || {};
+    db.collection('adPrivate').doc(id).update({ secondFull: !sp.secondFull }).catch(function (e) { alert(e.message || 'ما تغيّر'); });
+    return;
+  }
+  else if (a === 'adswap') {
+    var wp = adPriv[id] || {};
+    if (!wp.uid || !wp.uid2) return;
+    if (!confirm('تبديل: الجهاز الثاني يصير الرئيسي والرئيسي يصير ثاني؟')) return;
+    db.collection('adPrivate').doc(id).update({ uid: wp.uid2, uid2: wp.uid }).catch(function (e) { alert(e.message || 'ما تبدّل'); });
     return;
   }
   else if (a === 'adevreset') {
