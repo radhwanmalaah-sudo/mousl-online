@@ -454,13 +454,25 @@ var adOpen = {}, adQ = '', adT = '', adS = '', adSort = 'new';
 var confirmId = '', sconfirm = '', rconfirm = '', invite = null;
 var unsubs = [];
 var adPriv = {};
+function hmP(ms) { try { return new Date(ms).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+function isSealed(id) { return (adPriv[id] || {}).sealed === true; }
 function devBtns(a) {
   var p = adPriv[a.id] || {}, n = Number(p.devices) || 0, used = (p.uid ? 1 : 0) + (p.uid2 ? 1 : 0);
-  return '<button class="btn-line" data-act="stk" data-id="' + a.id + '">المخازن: ' + (a.stockEnabled ? 'مفعّل ✓' : 'غير مفعّل') + '</button>' +
+  var stk = '<button class="btn-line" data-act="stk" data-id="' + a.id + '">المخازن: ' + (a.stockEnabled ? 'مفعّل ✓' : 'غير مفعّل') + '</button>';
+  if (p.sealed === true) {
+    // دفتر مسلَّم للزبون (#67): بياناته مخفية، والدخول له فقط أثناء «وضع المساعدة» اللي يفتحه الزبون
+    var su = p.supportUntil && p.supportUntil.toMillis ? p.supportUntil.toMillis() : 0, on = su > Date.now();
+    return stk + '<span class="meta" style="flex-basis:100%">🔒 مسلَّم للزبون — بياناته مخفية عنك</span>' +
+      '<button class="btn-line" data-act="hosupport" data-id="' + a.id + '">' + (on ? '🛟 افتح الدفتر (دعم حتى ' + hmP(su) + ')' : '🛟 وضع الدعم (مغلق عند الزبون)') + '</button>';
+  }
+  return stk +
     '<button class="btn-line" data-act="adev" data-id="' + a.id + '">الأجهزة: ' + (n ? ar(used) + '/' + ar(n) : 'بدون حد') + ' (غيّر)</button>' +
     (n ? '<button class="btn-line" data-act="adevreset" data-id="' + a.id + '">تصفير الأجهزة</button>' : '') +
     (n >= 2 ? '<button class="btn-line" data-act="adsf" data-id="' + a.id + '">الجهاز الثاني: ' + (p.secondFull ? 'تعديل كامل' : 'عرض فقط') + ' (غيّر)</button>' : '') +
-    (n >= 2 && p.uid && p.uid2 ? '<button class="btn-line" data-act="adswap" data-id="' + a.id + '">🔁 تبديل الجهاز الرئيسي</button>' : '');
+    (n >= 2 && p.uid && p.uid2 ? '<button class="btn-line" data-act="adswap" data-id="' + a.id + '">🔁 تبديل الجهاز الرئيسي</button>' : '') +
+    (p.handover === 'offered'
+      ? '<button class="btn-line" data-act="hocancel" data-id="' + a.id + '">↩️ إلغاء عرض الاستلام (معروض للزبون)</button>'
+      : '<button class="btn-line" data-act="hooffer" data-id="' + a.id + '">📦 عرض خيار الاستلام</button>');
 }
 var glics = [];
 var GRADES_LINK = 'https://mosulonline.com/grades.html';
@@ -618,12 +630,12 @@ function renderList() {
     return '<div class="card' + (st.k === 'off' ? ' dim' : '') + '">' + head +
       '<p class="txt">' + esc(a.text) + '</p>' +
       '<div class="meta"><span>' + esc(adZones(a)) + '</span><span>' + dshow(a.start) + ' إلى ' + dshow(a.end) + '</span><span class="ltr">' + esc(a.phone) + '</span></div>' +
-      (a.ownerCode ? '<div class="meta"><span>كود المعلن: <b dir="ltr">' + esc(a.ownerCode) + '</b></span><span>' + ar((a.items || []).length) + ' عرض</span></div>' : '') +
+      (a.ownerCode ? (isSealed(a.id) ? '<div class="meta"><span>🔒 دفتر مسلَّم للزبون</span></div>' : '<div class="meta"><span>كود المعلن: <b dir="ltr">' + esc(a.ownerCode) + '</b></span><span>' + ar((a.items || []).length) + ' عرض</span></div>') : '') +
       '<div class="nums"><div>ظهر<b>' + ar(a.views || 0) + '</b></div><div>ضغطوا<b>' + ar(a.clicks || 0) + '</b></div><div>نسبة الضغط<b>' + ctr(a) + '</b></div></div>' +
       '<div class="btns"><button class="btn-line" data-act="preview" data-id="' + a.id + '">معاينة</button><button class="btn-line" data-act="editad" data-id="' + a.id + '">عدّل</button>' +
       '<button class="btn-line" data-act="toggle" data-id="' + a.id + '">' + (a.active === false ? 'شغّل' : 'وقّف') + '</button>' +
-      (a.ownerCode ? '<button class="btn-line" data-act="adinvite" data-id="' + a.id + '">رابط المعلن</button>' : '') +
-      (a.ownerCode ? '<button class="btn-line" data-act="debts" data-id="' + a.id + '">' + (a.debtsEnabled ? 'رابط الديون' : 'تفعيل الديون') + '</button>' : '') +
+      (a.ownerCode && !isSealed(a.id) ? '<button class="btn-line" data-act="adinvite" data-id="' + a.id + '">رابط المعلن</button>' : '') +
+      (a.ownerCode && !isSealed(a.id) ? '<button class="btn-line" data-act="debts" data-id="' + a.id + '">' + (a.debtsEnabled ? 'رابط الديون' : 'تفعيل الديون') + '</button>' : '') +
       ((a.pageType === 'debts' || a.debtsEnabled) && a.ownerCode ? devBtns(a) : '') +
       (confirmId === a.id
         ? '<button class="btn-line danger" data-act="del" data-id="' + a.id + '">تأكيد الحذف</button><button class="btn-line" data-act="cancel">لا</button>'
@@ -956,8 +968,11 @@ document.addEventListener('click', function (e) {
   else if (a === 'del') {
     var dc = (adPriv[id] || {}).code, db2 = db.batch();
     db2.delete(db.collection('ads').doc(id));
-    db2.delete(db.collection('adPrivate').doc(id));
-    if (dc) db2.delete(db.collection('adCodes').doc(dc));
+    // الدفتر المسلَّم: نحذف الإعلان فقط، وبياناته تبقى ٩٠ يوم ثم يحذفها النظام تلقائياً
+    if (!isSealed(id)) {
+      db2.delete(db.collection('adPrivate').doc(id));
+      if (dc) db2.delete(db.collection('adCodes').doc(dc));
+    }
     db2.commit().catch(fail); confirmId = ''; editAdId = '';
   }
   else if (a === 'secure') { secureLegacy(); return; }
@@ -991,6 +1006,21 @@ document.addEventListener('click', function (e) {
     if (!wp.uid || !wp.uid2) return;
     if (!confirm('تبديل: الجهاز الثاني يصير الرئيسي والرئيسي يصير ثاني؟')) return;
     db.collection('adPrivate').doc(id).update({ uid: wp.uid2, uid2: wp.uid }).catch(function (e) { alert(e.message || 'ما تبدّل'); });
+    return;
+  }
+  else if (a === 'hooffer') {
+    if (!confirm('عرض خيار «استلام الدفتر» على الزبون؟\nإذا قبل وكتب كلمة الاسترجاع، تنتقل إدارة الدفتر له وما تكدر تشوف بياناته بعدها. (قبل ما يقبل تكدر تلغي العرض).')) return;
+    db.collection('adPrivate').doc(id).update({ handover: 'offered' }).catch(function (e) { alert(e.message || 'ما تغيّر'); });
+    return;
+  }
+  else if (a === 'hocancel') {
+    db.collection('adPrivate').doc(id).update({ handover: '' }).catch(function (e) { alert(e.message || 'ما تغيّر'); });
+    return;
+  }
+  else if (a === 'hosupport') {
+    var hp = adPriv[id] || {}, hu = hp.supportUntil && hp.supportUntil.toMillis ? hp.supportUntil.toMillis() : 0;
+    if (hu <= Date.now()) { alert('الزبون ما فعّل «وضع المساعدة». اطلب منه يفتحها من دفتره (تقرير ← استلام الدفتر).'); return; }
+    window.open('https://mosulonline.com/debts.html?support=' + encodeURIComponent(id), '_blank');
     return;
   }
   else if (a === 'adevreset') {

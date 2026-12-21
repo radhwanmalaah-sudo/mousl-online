@@ -103,6 +103,7 @@ body.ro [data-tab=add]{display:none!important}
   <div class="brand" id="brand">مصلاوي اون لاين — دفتر ديوني</div>
 
   <section id="gate">
+    <div id="gate-main">
     <p class="note">أدخل كود الدخول اللي وصلك من صاحب التطبيق.</p>
     <form class="g" id="f-login" novalidate>
       <div><label class="f" for="code">كود الدخول</label>
@@ -110,10 +111,24 @@ body.ro [data-tab=add]{display:none!important}
       <p class="err" id="lerr" role="alert"></p>
       <button class="btn" type="submit">دخول</button>
     </form>
+    <p class="note" style="margin-top:16px"><a href="#" data-act="rec-toggle">جهاز جديد بعد استلام الدفتر؟ ادخل بكلمة الاسترجاع</a></p>
+    <div id="rec-box" class="g" hidden>
+      <p class="note" style="margin:0">اكتب الكود فوق، ثم كلمة الاسترجاع اللي حطيتها وقت الاستلام.</p>
+      <input class="in" id="rec-word" type="password" autocomplete="off" placeholder="كلمة الاسترجاع">
+      <button type="button" class="btn-line" data-act="rec-go">استرجاع الدخول</button>
+      <p class="err" id="rec-err" role="alert"></p>
+    </div>
+    </div>
+    <div id="sup-gate" class="g" hidden>
+      <p class="note">🛟 <b>وضع الدعم</b> — للإدارة فقط. يشتغل فقط إذا فتح الزبون «وضع المساعدة» بدفتره.</p>
+      <button type="button" class="btn" data-act="sup-login">دخول الإدارة (Google)</button>
+      <p class="err" id="sup-err" role="alert"></p>
+    </div>
   </section>
 
   <section id="app" hidden>
     <div class="offbar" id="off-bar" role="status" hidden></div>
+    <div class="offbar" id="sup-bar" role="status" hidden style="background:#E3F2EF;color:#0E4F44">🛟 وضع الدعم — <span id="sup-t"></span> <button type="button" class="btn-line" data-act="sup-end" style="margin-inline-start:8px;padding:4px 10px">إنهاء الدعم</button></div>
     <div class="offbar" id="ro-bar" role="status" hidden style="background:#FDEFD6;color:#7A4B00">🔒 عرض فقط — هذا الجهاز الثاني. التعديل والإضافة من الجهاز الرئيسي فقط.</div>
     <div class="card">
       <div class="shop" id="shopname"></div>
@@ -229,6 +244,8 @@ body.ro [data-tab=add]{display:none!important}
         </div>
         <p class="note" id="pay-msg" style="margin:0"></p>
       </div>
+      <h2 id="ho-h" hidden>استلام الدفتر</h2>
+      <div class="bkbox" id="ho-box" hidden></div>
       <h2>كود الدخول</h2>
       <div class="bkbox">
         <p class="note" style="margin:0">احفظ كود الدخول برسالة أو إيميل حتى ما يضيع إذا ضاع الموبايل.</p>
@@ -1067,16 +1084,25 @@ if ($('ssrc')) $('ssrc').addEventListener('change', function () { saleLines = []
 
 /* ===== #57: حساب التسديد + حفظ الكود ===== */
 var payInfo = { payType: '', payNo: '', payName: '' }, devInfo = { devices: 0, uid: '', uid2: '', code: '' };
+var hoInfo = { sealed: false, handover: '', until: 0, log: [] };
 function loadPay() {
   if (!adId) return;
   db.collection('adPrivate').doc(adId).get().then(function (d) {
     var v = d.data() || {};
-    payInfo = { payType: v.payType || '', payNo: v.payNo || '', payName: v.payName || '' };
+    hoInfo = { sealed: v.sealed === true, handover: v.handover || '', until: (v.supportUntil && v.supportUntil.toMillis) ? v.supportUntil.toMillis() : 0, log: v.supportLog || [] };
     devInfo = { devices: Number(v.devices) || 0, uid: v.uid || '', uid2: v.uid2 || '', code: v.code || '', secondFull: v.secondFull === true };
-    applyRO();
-    if ($('paytype')) { $('paytype').value = payInfo.payType || 'ماستر كارد'; $('payno').value = payInfo.payNo; $('payname').value = payInfo.payName; }
-    var dn = $('dev-note');
-    if (dn) dn.textContent = devInfo.devices > 0 ? 'الأجهزة المسجّلة: ' + ar((devInfo.uid ? 1 : 0) + (devInfo.uid2 ? 1 : 0)) + ' من ' + ar(devInfo.devices) : '';
+    // بعد التسليم يُحفظ حساب التسديد بمستند خاص بالزبون (adSealed) لا تقرأه الإدارة
+    var pr = hoInfo.sealed
+      ? db.collection('adSealed').doc(adId).get().then(function (x) { return x.data() || {}; }, function () { return {}; })
+      : Promise.resolve(v);
+    return pr.then(function (pv) {
+      payInfo = { payType: pv.payType || '', payNo: pv.payNo || '', payName: pv.payName || '' };
+      applyRO();
+      if ($('paytype')) { $('paytype').value = payInfo.payType || 'ماستر كارد'; $('payno').value = payInfo.payNo; $('payname').value = payInfo.payName; }
+      var dn = $('dev-note');
+      if (dn) dn.textContent = hoInfo.sealed ? 'الدفتر مسلَّم: الدخول من جهاز جديد يحتاج الكود + كلمة الاسترجاع.' : (devInfo.devices > 0 ? 'الأجهزة المسجّلة: ' + ar((devInfo.uid ? 1 : 0) + (devInfo.uid2 ? 1 : 0)) + ' من ' + ar(devInfo.devices) : '');
+      renderHandover();
+    });
   }).catch(function () {});
 }
 var viewOnly = false;
@@ -1096,7 +1122,8 @@ function savePay(clear) {
   var m = $('pay-msg'); m.textContent = '';
   var no = clear ? '' : $('payno').value.trim(), tp = clear ? '' : $('paytype').value.trim(), nm = clear ? '' : $('payname').value.trim();
   if (!clear && no && !/^[\d\s\-]{6,30}$/.test(no)) { m.textContent = 'الرقم غير صحيح: أرقام فقط (6 خانات أو أكثر).'; return; }
-  db.collection('adPrivate').doc(adId).update({ payNo: no, payName: nm, payType: tp }).then(function () {
+  var wr = hoInfo.sealed ? db.collection('adSealed').doc(adId).set({ payNo: no, payName: nm, payType: tp }) : db.collection('adPrivate').doc(adId).update({ payNo: no, payName: nm, payType: tp });
+  wr.then(function () {
     payInfo = { payType: tp, payNo: no, payName: nm };
     if (clear) { $('payno').value = ''; $('payname').value = ''; }
     m.textContent = clear ? 'انمسح.' : 'انحفظ ✓';
@@ -1515,7 +1542,7 @@ function openApp(id, data) {
   $('gate').hidden = true; $('app').hidden = false;
   listenDebts(id);
   renderAll();
-  try { if (window.MPush) MPush.mount({ slot: 'push-slot', label: '🔔 فعّل تذكير مطالبة الخميس' }); } catch (e) {}
+  try { if (window.MPush && !SUP) MPush.mount({ slot: 'push-slot', label: '🔔 فعّل تذكير مطالبة الخميس' }); } catch (e) {}
   loadRequests();
   loadPay();
   listenStock(id);
@@ -2237,11 +2264,180 @@ if ($('f-req')) $('f-req').addEventListener('submit', function (e) {
   }).catch(function (e2) { alert('ما انحفظ الطلب: ' + (e2 && e2.code === 'permission-denied' ? 'انشر القواعد الجديدة أول.' : (e2.message || ''))); });
 });
 
+
+/* ===== #67: استلام الدفتر نهائياً + وضع المساعدة + استرجاع الدخول ===== */
+var HO_WORKER = 'https://mousl-push.radhwanmalaah.workers.dev';
+var ADMIN_EMAIL = 'radhwanmalaah@gmail.com';
+var SUP = '';
+try { SUP = new URLSearchParams(location.search).get('support') || ''; } catch (e) {}
+function hoPost(body) {
+  return fetch(HO_WORKER + '/handover', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json().catch(function () { return { ok: false, e: 'server' }; }); });
+}
+function hmTime(ms) { try { return new Date(ms).toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+function hmDay(ms) { try { return new Date(ms).toLocaleDateString('ar-IQ', { day: 'numeric', month: 'numeric' }) + ' ' + hmTime(ms); } catch (e) { return ''; } }
+function renderHandover() {
+  var box = $('ho-box'), h = $('ho-h'); if (!box || !h) return;
+  var show = !SUP && (hoInfo.sealed || hoInfo.handover === 'offered');
+  box.hidden = h.hidden = !show;
+  if (!show) { box.innerHTML = ''; return; }
+  var html = '';
+  if (!hoInfo.sealed) {
+    html = '<p class="note" style="margin:0">الإدارة عرضت عليك <b>استلام الدفتر نهائياً</b>: تصير أنت المسؤول الوحيد عن بياناته، وما تكدر الإدارة تشوفها أبداً.</p>' +
+      '<div class="btns"><button type="button" class="btn" data-act="ho-start">📦 استلام الدفتر</button></div>';
+  } else {
+    var on = hoInfo.until > Date.now();
+    html = '<p class="note" style="margin:0">🔒 الدفتر مسلَّم لك. بياناته (ديون، مخازن، مواد، صور) لا تظهر للإدارة.</p>';
+    if (on) {
+      html += '<p class="note" style="margin:0;color:#0E6B5F">🛟 وضع المساعدة شغّال حتى <b>' + esc(hmTime(hoInfo.until)) + '</b>. الدعم يكدر يشوف ويعدّل دفترك لحد هذا الوقت فقط.</p>' +
+        '<div class="btns"><button type="button" class="btn-line" data-act="ho-off">⛔ أوقف المساعدة الآن</button></div>';
+    } else {
+      html += '<p class="note" style="margin:0">إذا تحتاج مساعدة من الإدارة افتح لهم «وضع المساعدة» لمدة محدودة. خلالها فقط يشوفون ويعدّلون دفترك، وينقطع لحاله بعدها:</p>' +
+        '<div class="btns"><button type="button" class="btn-line" data-act="ho-supp" data-m="30">🛟 ٣٠ دقيقة</button><button type="button" class="btn-line" data-act="ho-supp" data-m="60">🛟 ساعة</button><button type="button" class="btn-line" data-act="ho-supp" data-m="120">🛟 ساعتين</button></div>';
+    }
+    var lg = (hoInfo.log || []).slice(-5).reverse();
+    if (lg.length) html += '<p class="note" style="margin:0"><b>سجل المساعدة:</b><br>' + lg.map(function (x) { return 'فعّلتها ' + esc(hmDay(Number(x.at) || 0)) + ' لمدة ' + ar(Number(x.m) || 0) + ' دقيقة'; }).join('<br>') + '</p>';
+    html += '<p class="note" style="margin:0">⚠️ كلمة الاسترجاع عندك وحدك. إذا ضاعت مع الجهاز ما يكدر أحد يرجّع الدفتر.</p>';
+  }
+  box.innerHTML = html;
+}
+setInterval(function () { if (hoInfo.sealed && !SUP) renderHandover(); }, 30000);
+
+function hoWizard() {
+  openMdl('استلام الدفتر نهائياً',
+    '<div class="bkbox" style="gap:10px">' +
+    '<p class="note" style="margin:0"><b>شنو يصير بعد الاستلام؟</b><br>' +
+    '• ديونك ومخازنك ومواداتك وصورك تصير لك وحدك، لا تظهر للإدارة.<br>' +
+    '• الإدارة ما تكدر تصفّر أجهزتك ولا تبدّلها ولا ترى كودك.<br>' +
+    '• الدخول من جهاز جديد يحتاج <b>الكود + كلمة الاسترجاع</b>.<br>' +
+    '• إذا احتجت مساعدة تفتح «وضع المساعدة» بنفسك لمدة محدودة.<br>' +
+    '• ما ينفع تتراجع بعد التأكيد.</p>' +
+    '<p class="note" style="margin:0"><b>١) نسخة احتياطية:</b></p>' +
+    '<button type="button" class="btn-line" data-act="ho-backup">📥 نزّل نسخة Excel من ديونك</button>' +
+    '<label class="note" style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="hc1"> حفظت نسخة Excel (أو ماكو ديون عندي)</label>' +
+    '<p class="note" style="margin:0"><b>٢) كلمة الاسترجاع</b> (٦ خانات أو أكثر، لا تعطيها لأحد):</p>' +
+    '<input class="in" id="hw1" type="password" autocomplete="off" placeholder="كلمة الاسترجاع">' +
+    '<input class="in" id="hw2" type="password" autocomplete="off" placeholder="أعد كتابتها">' +
+    '<label class="note" style="display:flex;gap:8px;align-items:flex-start;margin:0"><input type="checkbox" id="hc2" style="margin-top:4px"> أفهم أنني المسؤول عن بياناتي وعن كلمة الاسترجاع، وأن أحداً (حتى الإدارة) ما يكدر يرجعها إذا ضاعت مع جهازي.</label>' +
+    '<p class="err" id="ho-err" role="alert"></p>' +
+    '<button type="button" class="btn" id="ho-go" data-act="ho-accept">✅ تأكيد الاستلام</button></div>');
+}
+function hoAccept() {
+  var er = $('ho-err'), w1 = $('hw1').value.trim(), w2 = $('hw2').value.trim();
+  if (w1.length < 6) { er.textContent = 'كلمة الاسترجاع لازم ٦ خانات أو أكثر.'; return; }
+  if (w1 !== w2) { er.textContent = 'الكلمتان غير متطابقتين.'; return; }
+  if (!$('hc1').checked) { er.textContent = 'نزّل نسخة Excel وأشّر عليها أول.'; return; }
+  if (!$('hc2').checked) { er.textContent = 'لازم توافق على التنبيه.'; return; }
+  er.textContent = 'جاري الاستلام…'; $('ho-go').disabled = true;
+  ensureAuth().then(function (u) { return u.getIdToken(); })
+    .then(function (t) { return hoPost({ op: 'accept', adId: adId, word: w1, idToken: t }); })
+    .then(function (r) {
+      if (r && r.ok) { closeMdl(); loadPay(); alert('تم استلام الدفتر 🔒\nمن هسة بياناتك لك وحدك. لا تنسى كلمة الاسترجاع.'); return; }
+      $('ho-go').disabled = false;
+      var m = { 'not-owner': 'سوّي الاستلام من الجهاز الرئيسي للدفتر.', 'not-offered': 'عرض الاستلام ما عاد موجود. اطلب من الإدارة تعرضه من جديد.', already: 'الدفتر مستلَم من قبل.', weak: 'كلمة الاسترجاع ضعيفة أو قصيرة.', auth: 'انتهت الجلسة. سجّل دخول من جديد وحاول.' };
+      er.textContent = (r && m[r.e]) || 'ما تم الاستلام. حاول مرة ثانية.';
+    }).catch(function () { $('ho-go').disabled = false; er.textContent = 'تعذّر الاتصال. تأكد من الإنترنت وحاول.'; });
+}
+function hoSupport(mins) {
+  if (!adId) return;
+  var ref = db.collection('adPrivate').doc(adId), up;
+  if (mins > 0) {
+    var log = (hoInfo.log || []).slice(-29); log.push({ at: Date.now(), m: mins });
+    up = { supportUntil: firebase.firestore.Timestamp.fromDate(new Date(Date.now() + mins * 60000)), supportLog: log };
+  } else up = { supportUntil: null };
+  ref.update(up).then(loadPay).catch(function (e) {
+    alert('ما تغيّر: ' + (e && e.code === 'permission-denied' ? 'تأكد من وقت الموبايل (لازم يكون صحيح) أو من نشر القواعد الجديدة.' : (e.message || '')));
+  });
+}
+function recGo() {
+  var er = $('rec-err'), code = normCode($('code').value), w = $('rec-word').value;
+  if (code.length !== 8) { er.textContent = 'اكتب كود الدخول بالحقل فوق أول.'; return; }
+  if (!w.trim()) { er.textContent = 'اكتب كلمة الاسترجاع.'; return; }
+  er.textContent = 'جاري التحقق…';
+  ensureAuth().then(function (u) { return u.getIdToken(); })
+    .then(function (t) { return hoPost({ op: 'recover', code: code, word: w, idToken: t }); })
+    .then(function (r) {
+      if (r && r.ok) { $('rec-word').value = ''; $('rec-box').hidden = true; er.textContent = ''; loginWith(code); return; }
+      if (r && r.e === 'locked') er.textContent = 'محاولات كثيرة غلط. جرّب بعد ' + ar(r.mins || 15) + ' دقيقة.';
+      else if (r && r.e === 'bad') er.textContent = 'الكود أو الكلمة غير صحيحة' + (r.left != null ? ' (باقي ' + ar(r.left) + ' محاولات).' : '.');
+      else if (r && r.e === 'weak') er.textContent = 'كلمة الاسترجاع قصيرة.';
+      else er.textContent = 'ما نجح الاسترجاع. حاول مرة ثانية.';
+    }).catch(function () { er.textContent = 'تعذّر الاتصال. تأكد من الإنترنت.'; });
+}
+
+/* وضع الدعم (للإدارة): debts.html?support=<adId> — يشتغل فقط أثناء «وضع المساعدة» اللي يفتحه الزبون */
+var supUntil = 0, supTick = 0;
+function supShowGate() { $('gate-main').hidden = true; $('sup-gate').hidden = false; }
+function supLogin() {
+  var er = $('sup-err'); er.textContent = '';
+  auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(function (r) {
+    if (!r.user || r.user.email !== ADMIN_EMAIL) return auth.signOut().then(function () { er.textContent = 'هذا الحساب مو حساب الإدارة.'; });
+    return supOpen();
+  }).catch(function (e) { er.textContent = 'ما نجح الدخول: ' + ((e && e.message) || ''); });
+}
+function supOpen() {
+  var er = $('sup-err');
+  return db.collection('adPrivate').doc(SUP).get().then(function (d) {
+    var v = d.data() || {}, until = (v.supportUntil && v.supportUntil.toMillis) ? v.supportUntil.toMillis() : 0;
+    if (v.sealed !== true) { er.textContent = 'هذا الدفتر مو مسلَّم. افتحه بالطريقة العادية.'; return; }
+    if (until <= Date.now()) { er.textContent = 'وضع المساعدة مغلق. اطلب من الزبون يفتحه من دفتره (تقرير ← استلام الدفتر).'; return; }
+    return db.collection('ads').doc(SUP).get().then(function (ds) {
+      if (!ds.exists) { er.textContent = 'الإعلان محذوف.'; return; }
+      supUntil = until;
+      $('sup-bar').hidden = false; supBarText();
+      openApp(SUP, ds.data());
+      clearInterval(supTick);
+      supTick = setInterval(supWatch, 20000);
+    });
+  }).catch(function (e) { er.textContent = 'ما انفتح الدفتر: ' + ((e && e.code === 'permission-denied') ? 'وضع المساعدة مغلق أو القواعد ما انشرت.' : ((e && e.message) || '')); });
+}
+function supBarText() { if ($('sup-t')) $('sup-t').textContent = 'ينتهي ' + hmTime(supUntil) + ' (تعديل كامل بإذن الزبون)'; }
+var supChecks = 0;
+function supWatch() {
+  if (Date.now() >= supUntil) { supEnd('انتهت مدة وضع المساعدة.'); return; }
+  if (++supChecks % 3 === 0) {
+    db.collection('adPrivate').doc(SUP).get().then(function (d) {
+      var v = d.data() || {}, u = (v.supportUntil && v.supportUntil.toMillis) ? v.supportUntil.toMillis() : 0;
+      if (u <= Date.now()) supEnd('الزبون أوقف وضع المساعدة.'); else { supUntil = u; supBarText(); }
+    }).catch(function () { supEnd('انقطع الوصول لهذا الدفتر.'); });
+  }
+}
+function supEnd(msg) {
+  clearInterval(supTick);
+  if (msg) { try { alert(msg); } catch (e) {} }
+  try { logout(); } catch (e) {}
+  // ننظّف النسخة المخزّنة بمتصفح الإدارة من بيانات الزبون
+  Promise.resolve().then(function () { return db.terminate(); }).then(function () { return db.clearPersistence(); }).catch(function () {})
+    .then(function () { return auth.signOut(); }).catch(function () {})
+    .then(function () { location.href = location.pathname; });
+}
+
+document.addEventListener('click', function (e) {
+  var t = e.target.closest('[data-act]'); if (!t) return;
+  var a = t.dataset.act;
+  if (a === 'rec-toggle') { e.preventDefault(); $('rec-box').hidden = !$('rec-box').hidden; return; }
+  if (a === 'rec-go') { recGo(); return; }
+  if (a === 'ho-start') { if (!viewOnly) hoWizard(); return; }
+  if (a === 'ho-backup') { doExport('download'); return; }
+  if (a === 'ho-accept') { hoAccept(); return; }
+  if (a === 'ho-supp') { hoSupport(Number(t.dataset.m) || 30); return; }
+  if (a === 'ho-off') { hoSupport(0); return; }
+  if (a === 'sup-login') { supLogin(); return; }
+  if (a === 'sup-end') { supEnd(''); return; }
+});
+
 // auto login
 
 /* preview mode (owner only): ?pv=<adId> */
 var PV = new URLSearchParams(location.search).get('pv') || '';
 (function () {
+  if (SUP) {
+    supShowGate();
+    auth.onAuthStateChanged(function (u) {
+      if (u && !u.isAnonymous && u.email === ADMIN_EMAIL && !supUntil) supOpen();
+    });
+    return;
+  }
   if (PV) { pvLoad(); return; }
   var c = '';
   try { c = new URLSearchParams(location.search).get('c') || localStorage.getItem('mousl-debts-code') || ''; } catch (e) {}
