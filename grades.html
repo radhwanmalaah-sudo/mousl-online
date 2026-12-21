@@ -177,6 +177,7 @@ input[type=checkbox][data-sel], input[type=checkbox][data-selall] { width: 18px;
       <div class="dev">تواصل مع المطور<br><b>Radhwan.T.Al Malaah</b><br>07710510879</div>
       <button class="btn-l" type="button" data-a="backup">💾 نسخة احتياطية</button>
       <button class="btn-l" type="button" data-a="install" id="b-install">📲 تثبيت</button>
+<div id="device-sel-slot" style="margin-top:8px"></div>
     </div>
   </div>
 
@@ -242,6 +243,7 @@ input[type=checkbox][data-sel], input[type=checkbox][data-selall] { width: 18px;
 <div id="saved-ind" aria-live="polite">✓ تم الحفظ</div>
 <div id="print-root" aria-hidden="true"></div>
 
+<script src="helpers.js"></script>
 <script src="intro.js"></script>
 <script>
 (function () {
@@ -1230,3 +1232,5 @@ if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) { t
 </script>
 </body>
 </html>
+
+<script>setTimeout(function(){ if (typeof initDeviceSelector==="function") { var b=document.getElementById("b-install"); if(b && !b.hidden) initDeviceSelector(b.parentElement.id || "app"); } }, 500);</script>

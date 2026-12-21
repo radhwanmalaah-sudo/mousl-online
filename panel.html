@@ -163,6 +163,7 @@ textarea.in { resize: vertical; min-height: 64px; }
   <div id="inst-box" style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px;text-align:center" hidden>
     <button type="button" class="btn" id="btn-install" style="width:100%">📲 تثبيت لوحة التحكم على الشاشة الرئيسية</button>
     <p class="note" id="inst-msg" style="margin:6px 0 0"></p>
+    <div id="device-sel-slot"></div>
   </div>
 
   <section id="plogin" style="display:grid;gap:12px;margin-top:24px;text-align:center">
@@ -432,6 +433,7 @@ function installApp(msgEl) {
     });
   });
   window.addEventListener('appinstalled', function () { if (box) box.hidden = true; });
+  if (box && !box.hidden) initDeviceSelector('inst-box');
 })();
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }
 

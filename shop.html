@@ -384,6 +384,7 @@ if (isStandalone()) {
   var ib = document.getElementById('instbox');
   if (ib) ib.hidden = true;
 }
+if (!isStandalone()) initDeviceSelector();
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('sw.js').catch(function () {});

@@ -88,6 +88,7 @@ code {
     <p>ثبّت «لوحتي» على شاشة الموبايل حتى تفتحها بضغطة وحدة</p>
     <button type="button" class="btn-install" id="btn-install">تثبيت على الشاشة الرئيسية</button>
     <p class="inst-msg" id="inst-msg"></p>
+    <div id="device-sel-slot"></div>
   </div>
 
   <h2>الإدارة</h2>
@@ -144,6 +145,8 @@ code {
   }
 
   if (isStandalone()) {
+    // device
+  } else { initDeviceSelector('install-box'); } if (false) {
     if (box) box.hidden = true;
     return;
   }
@@ -187,3 +190,5 @@ code {
 </script>
 </body>
 </html>
+
+<script>if (typeof initDeviceSelector === "function" && document.getElementById("install-box") && !document.getElementById("install-box").hidden) initDeviceSelector("install-box");</script>

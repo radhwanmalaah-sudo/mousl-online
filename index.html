@@ -1131,6 +1131,7 @@ renderList();
 renderOrders();
 var zonesReady = false;
 if (isStandalone()) { $('instbox').hidden = true; }
+if (!isStandalone()) initDeviceSelector();
 ensureAuth().then(function () {
   db.collection('blocked').doc(myUid).get().then(function (b) { blockedSelf = b.exists; }, function () {});
   watchConfig(function () { renderAd(); });

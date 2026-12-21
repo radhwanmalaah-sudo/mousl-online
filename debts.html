@@ -163,7 +163,19 @@ body.ro [data-tab=add]{display:none!important}
       <div class="bkwarn" id="bk-warn" hidden><span id="bk-warn-t"></span><button type="button" data-act="export-csv">صدّر نسخة الآن</button></div>
       <div id="push-slot"></div>
       <div id="weekbox"></div>
-      <input class="in" id="q" placeholder="بحث بالاسم أو الرقم" style="margin-bottom:10px">
+      <input class="in" id="q" placeholder="بحث بالاسم أو الرقم" style="margin-bottom:8px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:13px">
+        <button type="button" class="btn-line" data-filter="all" style="padding:4px 10px">الكل</button>
+        <button type="button" class="btn-line" data-filter="over7" style="padding:4px 10px">متأخر +7</button>
+        <button type="button" class="btn-line" data-filter="over30" style="padding:4px 10px">متأخر +30</button>
+        <button type="button" class="btn-line" data-filter="partial" style="padding:4px 10px">مسدد جزئي</button>
+        <select id="sort-debts" class="in" style="padding:4px 8px;width:auto;margin:0">
+          <option value="remain">ترتيب: المتبقي</option>
+          <option value="oldest">ترتيب: الأقدم</option>
+          <option value="name">ترتيب: الاسم</option>
+        </select>
+      </div>
+      <div id="aging-sum" style="font-size:13px;color:var(--ink-2);margin-bottom:8px"></div>
       <div id="dlist"></div>
     </div>
 
@@ -361,6 +373,7 @@ function installApp(msgEl) {
 }
 if (isStandalone()) { var ib = $('instbox'); if (ib) ib.hidden = true; }
 else { var ib2 = $('instbox'); if (ib2) ib2.hidden = false; }
+if (!isStandalone()) initDeviceSelector();
 
 function showTab(name) {
   ['list', 'add', 'report', 'req', 'stock', 'cat'].forEach(function (k) {
@@ -1206,12 +1219,22 @@ function renderWeek() {
 function groupOpen(d) { var k = dKey(d); return debts.filter(function (x) { return x.status !== 'paid' && remaining(x) > 0 && dKey(x) === k; }); }
 function remaining(d) { return Math.max(0, (Number(d.amount) || 0) - (Number(d.paid) || 0)); }
 
+var debtFilter = 'all', debtSort = 'remain';
+function debtAge(d) {
+  var t = d.createdAt || (d.date ? new Date(d.date).getTime() : 0);
+  return t ? Math.floor((Date.now() - t) / 86400000) : 0;
+}
 function renderList() {
   var q = ($('q') && $('q').value || '').trim().toLowerCase();
   var open = debts.filter(function (d) {
     if (d.status === 'paid') return false;
-    if (!q) return true;
-    return (d.name || '').toLowerCase().indexOf(q) >= 0 || (d.phone || '').indexOf(q) >= 0;
+    if (remaining(d) <= 0) return false;
+    if (q && (d.name || '').toLowerCase().indexOf(q) < 0 && (d.phone || '').indexOf(q) < 0) return false;
+    var age = debtAge(d);
+    if (debtFilter === 'over7' && age < 7) return false;
+    if (debtFilter === 'over30' && age < 30) return false;
+    if (debtFilter === 'partial' && !(Number(d.paid) > 0 && remaining(d) > 0)) return false;
+    return true;
   });
   var remain = open.reduce(function (s, d) { return s + remaining(d); }, 0);
   var custSet = {}, nCust = 0, nDebt = 0;
@@ -1241,6 +1264,24 @@ function renderList() {
     return;
   }
   var cur = (ad && ad.currency) || 'iqd';
+  // Aging summary
+  var a7=0, a30=0, aOld=0, a7n=0, a30n=0, aOldn=0;
+  open.forEach(function(d){
+    var age = debtAge(d), rem = remaining(d);
+    if (age >= 30) { aOld += rem; aOldn++; }
+    else if (age >= 7) { a30 += rem; a30n++; }
+    else { a7 += rem; a7n++; }
+  });
+  var as = $('aging-sum');
+  if (as) as.innerHTML = 'أعمار الديون: أقل من 7 أيام <b>' + money(a7,(ad&&ad.currency)||'iqd') + '</b> · 7-30 <b>' + money(a30,(ad&&ad.currency)||'iqd') + '</b> · +30 <b>' + money(aOld,(ad&&ad.currency)||'iqd') + '</b>';
+
+  // Sort
+  open.sort(function(a,b){
+    if (debtSort === 'name') return String(a.name||'').localeCompare(String(b.name||''), 'ar');
+    if (debtSort === 'oldest') return (a.createdAt||0) - (b.createdAt||0);
+    return remaining(b) - remaining(a);
+  });
+
   var groups = {};
   open.forEach(function (d) {
     var k = String(d.name || '').replace(/\s+/g, ' ').trim().toLowerCase() + '|' + (d.phone || '');
@@ -1622,6 +1663,12 @@ $('f-add').addEventListener('submit', function (e) {
   else if (!amount || amount <= 0) err = 'المبلغ غير صحيح.';
   $('aerr').textContent = err;
   if (err) return;
+  // Duplicate warning
+  if (!editId) {
+    var key = name.toLowerCase().replace(/\s+/g,' ').trim() + '|' + phone;
+    var dup = debts.some(function(d){ return d.status !== 'paid' && remaining(d)>0 && dKey(d) === key; });
+    if (dup && !confirm('يوجد دين مفتوح لنفس الزبون. هل تريد الإضافة على أي حال؟')) return;
+  }
   var now = Date.now();
   if (editId) {
     // تعديل
@@ -2460,3 +2507,17 @@ try { MIntro.mount({ key: "debts", accent: "#A6311A", last: "ابدأ", slides: 
 <script src="updates.js" data-page="debts" data-bottom="24"></script>
 </body>
 </html>
+
+<script>
+// Debt filters & sort
+document.addEventListener('click', function(e){
+  var btn = e.target.closest('[data-filter]');
+  if (btn) {
+    debtFilter = btn.getAttribute('data-filter');
+    document.querySelectorAll('[data-filter]').forEach(function(b){ b.style.background = b===btn ? 'var(--tea)' : ''; b.style.color = b===btn ? 'var(--tea-ink)' : ''; });
+    renderList();
+  }
+});
+var sortEl = document.getElementById('sort-debts');
+if (sortEl) sortEl.addEventListener('change', function(){ debtSort = this.value; renderList(); });
+</script>

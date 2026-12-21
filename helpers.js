@@ -208,3 +208,65 @@ function watchZones(cb) {
 }
 
 function zoneName(id) { var z = ZONES.filter(function (x) { return x.id === id; })[0]; return z ? z.name : id; }
+
+/* ===== Device Type Detection & Selector (iOS / Android / Windows) ===== */
+var DEVICE_KEY = 'mousl-device-type';
+function detectDevice() {
+  var ua = navigator.userAgent || '';
+  if (/iphone|ipad|ipod/i.test(ua)) return 'ios';
+  if (/android/i.test(ua)) return 'android';
+  if (/windows/i.test(ua)) return 'windows';
+  if (/macintosh|mac os/i.test(ua)) return 'mac';
+  return 'other';
+}
+function getDeviceType() {
+  try {
+    var saved = localStorage.getItem(DEVICE_KEY);
+    if (saved) return saved;
+  } catch (e) {}
+  return detectDevice();
+}
+function setDeviceType(type) {
+  try { localStorage.setItem(DEVICE_KEY, type); } catch (e) {}
+}
+function deviceLabel(type) {
+  return { ios: 'آيفون', android: 'أندرويد', windows: 'ويندوز', mac: 'ماك', other: 'أخرى' }[type] || type;
+}
+function initDeviceSelector(containerId) {
+  var box = document.getElementById(containerId || 'instbox');
+  if (!box) return;
+  var current = getDeviceType();
+  var html = '<div class="device-sel" style="margin-top:10px;font-size:13px;color:var(--ink-2)">' +
+    'نوع الجهاز: <select id="device-type" style="margin-inline-start:6px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit">' +
+    '<option value="ios"' + (current==='ios'?' selected':'') + '>آيفون</option>' +
+    '<option value="android"' + (current==='android'?' selected':'') + '>أندرويد</option>' +
+    '<option value="windows"' + (current==='windows'?' selected':'') + '>ويندوز</option>' +
+    '<option value="mac"' + (current==='mac'?' selected':'') + '>ماك</option>' +
+    '<option value="other"' + (current==='other'?' selected':'') + '>أخرى</option>' +
+    '</select></div>';
+  var div = document.createElement('div');
+  div.innerHTML = html;
+  box.appendChild(div.firstChild);
+  var sel = document.getElementById('device-type');
+  if (sel) {
+    sel.addEventListener('change', function () {
+      setDeviceType(this.value);
+      updateInstallHint();
+    });
+  }
+  updateInstallHint();
+}
+function updateInstallHint() {
+  var msg = document.getElementById('instmsg');
+  if (!msg) return;
+  var type = getDeviceType();
+  if (type === 'ios') {
+    msg.textContent = 'من Safari: زر المشاركة (السهم) ← «إضافة إلى الشاشة الرئيسية».';
+  } else if (type === 'android') {
+    msg.textContent = 'من قائمة المتصفح (⋮) اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».';
+  } else if (type === 'windows' || type === 'mac') {
+    msg.textContent = 'من قائمة المتصفح (⋮ أو أيقونة التثبيت) اختر «تثبيت التطبيق».';
+  } else {
+    msg.textContent = 'يمكنك إضافة الصفحة إلى الشاشة الرئيسية من قائمة المتصفح.';
+  }
+}
