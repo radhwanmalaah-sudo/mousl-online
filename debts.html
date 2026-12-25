@@ -1666,8 +1666,14 @@ $('f-add').addEventListener('submit', function (e) {
   // Duplicate warning
   if (!editId) {
     var key = name.toLowerCase().replace(/\s+/g,' ').trim() + '|' + phone;
-    var dup = debts.some(function(d){ return d.status !== 'paid' && remaining(d)>0 && dKey(d) === key; });
-    if (dup && !confirm('يوجد دين مفتوح لنفس الزبون. هل تريد الإضافة على أي حال؟')) return;
+    var itemKey = item.toLowerCase().replace(/\s+/g,' ').trim();
+    // نحذّر فقط إذا نفس الزبون + نفس المادة + نفس المبلغ (احتمال تكرار بالغلط)؛ البيع الجديد لزبون عنده دين عادي بدون تحذير
+    var dup = debts.some(function(d){
+      return d.status !== 'paid' && remaining(d)>0 && dKey(d) === key
+        && String(d.item||'').toLowerCase().replace(/\s+/g,' ').trim() === itemKey
+        && Number(d.amount) === Number(amount);
+    });
+    if (dup && !confirm('يوجد دين مفتوح لنفس الزبون بنفس المادة والمبلغ. يمكن تكرار بالغلط. هل تريد الإضافة على أي حال؟')) return;
   }
   var now = Date.now();
   if (editId) {
