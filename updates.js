@@ -3,6 +3,7 @@
    ومع shop يمكن أيضاً: sales, services, venue (نوع الإعلان). الأحدث أولاً. */
 (function () {
   var UPDATES = [
+    { id: 'skin-1', date: '2026-12-28', for: ['index', 'shop', 'seller', 'venue', 'debts', 'links', 'panel'], t: 'ثيمات الصفحات 🎨', d: 'زر 🎨 بجانب «شنو الجديد» يفتح اختيار الشكل: كلاسيك، ناعم، رسمي، جريء. الشكل يغيّر الخط وزوايا البطاقات والأزرار والظلال (مو بس اللون)، ويتحفظ على جهازك.' },
     { id: 'dup-1', date: '2026-12-25', for: ['debts'], t: 'تحذير التكرار صار أذكى', d: 'التحذير «يوجد دين مفتوح لنفس الزبون» يطلع هسة فقط إذا نفس الزبون ونفس المادة ونفس المبلغ. بيع جديد لزبون عنده دين بمادة ثانية أو مبلغ ثاني يمشي بدون تحذير.' },
     { id: 'ho-1', date: '2026-12-21', for: ['debts'], t: 'استلام الدفتر ووضع المساعدة', d: 'إذا عرضت عليك الإدارة «استلام الدفتر» تكدر تستلمه نهائياً: بياناتك تصير لك وحدك وما تظهر للإدارة. تضع كلمة استرجاع من عندك، وتدخل بها من جهاز جديد. وإذا احتجت مساعدة تفتح «وضع المساعدة» لمدة محدودة وينقطع لحاله. الخيار بتبويب «تقرير».' },
     { id: 'ui-1', date: '2026-12-21', for: ['index', 'shop', 'seller', 'venue', 'debts', 'links', 'panel'], t: 'أزرار أصغر', d: 'زرّي «شنو الجديد» و«كيف يشتغل» صاروا أيقونتين صغيرتين (🆕 و ؟): بشريط الصفحة العلوي إذا موجود، أو بزاوية الشاشة. ويختفون لما تفتح أي نافذة حتى ما يغطّون الحقول والأزرار.' },
@@ -65,6 +66,12 @@
     if (list.length) { try { localStorage.setItem(KEY, list[0].id); } catch (e2) {} }
     refresh();
   }
+  var SRC = (sc && sc.src) || '';
+  function loadSkins() {
+    if (window.MSkin || document.getElementById('mskin-js') || !SRC) return;
+    var j = document.createElement('script'); j.id = 'mskin-js'; j.src = SRC.replace(/updates\.js(\?.*)?$/, 'themes.js'); document.head.appendChild(j);
+  }
+  loadSkins();
   function mount() {
     if (!PAGE || btn) return;
     btn = document.createElement('button'); btn.type = 'button'; btn.id = 'mupd-btn';
@@ -84,6 +91,11 @@
     }
     else { dock.style.cssText = 'position:fixed;left:10px;bottom:' + BOT + 'px;z-index:2147482000;display:inline-flex;gap:6px;align-items:center;direction:rtl'; document.body.appendChild(dock); }
     dock.appendChild(btn);
+    var sk = document.createElement('button'); sk.type = 'button'; sk.id = 'mskin-btn'; sk.textContent = '🎨';
+    sk.setAttribute('aria-label', 'شكل الصفحة'); sk.title = 'شكل الصفحة';
+    sk.style.cssText = 'flex:none;width:34px;height:34px;padding:0;border:1px solid var(--line,#D1D9D4);background:var(--surface,#fff);color:var(--ink,#17201D);border-radius:50%;font:16px/32px inherit;font-family:inherit;text-align:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.15)';
+    sk.onclick = function () { if (window.MSkin) window.MSkin.open(); else loadSkins(); };
+    dock.appendChild(sk);
     refresh();
     function grabQ() {
       var q = document.querySelector('.mi-q');
