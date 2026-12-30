@@ -193,7 +193,7 @@ textarea.in { resize: vertical; min-height: 64px; }
   <div class="card" id="adbar" style="padding:10px;margin-bottom:10px">
     <input class="in" id="adq" type="search" placeholder="ابحث: اسم المحل، كود، رقم، منطقة..." autocomplete="off">
     <div style="display:flex;gap:6px;margin-top:8px">
-      <select class="in" id="adt" aria-label="النوع" style="flex:1"><option value="">كل الأنواع</option><option value="venue">صالة</option><option value="sales">مبيعات</option><option value="services">خدمات</option><option value="debts">دفتر ديوني</option></select>
+      <select class="in" id="adt" aria-label="النوع" style="flex:1"><option value="">كل الأنواع</option><option value="venue">صالة</option><option value="sales">مبيعات</option><option value="services">خدمات</option><option value="debts">دفتر ديوني</option><option value="stock">مخازن</option></select>
       <select class="in" id="ads_" aria-label="الحالة" style="flex:1"><option value="">كل الحالات</option><option value="ok">شغال</option><option value="busy">ما بدأ</option><option value="off">موقوف / منتهي</option></select>
       <select class="in" id="adso" aria-label="الترتيب" style="flex:1"><option value="new">الأحدث</option><option value="name">بالاسم</option></select>
     </div>
@@ -210,6 +210,7 @@ textarea.in { resize: vertical; min-height: 64px; }
         <option value="services">خدمات — عرض وتواصل فقط</option>
         <option value="venue">صالة / كافتريا — طاولات + قائمة</option>
         <option value="debts">دفتر ديوني — متابعة ديون الزبائن</option>
+        <option value="stock">مخازن — مخازن مستقلة بدون ديون (دولار / دينار)</option>
       </select>
       <p class="note" style="margin:6px 0 0;color:var(--ink-2);font-size:13px">مبيعات: منتجات. خدمات: تواصل فقط. صالة: طاولات. دفتر ديوني: تسجيل وتسديد ديون الزبائن.</p>
     </div>
@@ -485,6 +486,7 @@ var LINKS = [
   { n: 'تطبيق البائع', d: 'للبائع المتجول، يدخل بكوده', u: SITE + 'seller.html' },
   { n: 'إدارة المحل أو الصالة', d: 'لصاحب المحل أو الصالة، يدخل بكوده', u: SITE + 'shop.html' },
   { n: 'دفتر ديوني', d: 'لصاحب المحل، يسجّل الديون بكوده', u: SITE + 'debts.html' },
+  { n: 'المخازن', d: 'برنامج مخازن مستقل بدون ديون، بدولار أو دينار', u: SITE + 'stock.html' },
   { n: 'سجل درجات الطلاب', d: 'للمعلمين: تجريبي لـ 10 طلاب، وأكثر بكود', u: SITE + 'grades.html' },
   { n: 'صفحة الروابط العامة', d: 'اللي تشاركها مع الناس', u: SITE + 'links.html' },
   { n: 'طلب انضمام (للصالات والمحلات)', d: 'يعبّي فيه صاحب الصالة أو المحل طلبه وتوافق عليه من «الانضمام»', u: SITE + 'join.html' },
@@ -526,6 +528,7 @@ var lastAdInvite = null;
 var SHOP_LINK = 'https://mosulonline.com/shop.html';
 var VENUE_LINK = 'https://mosulonline.com/venue.html';
 var DEBTS_LINK = 'https://mosulonline.com/debts.html';
+var STOCK_LINK = 'https://mosulonline.com/stock.html';
 function genCode() {
   var c = '';
   var AL = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', buf = new Uint8Array(8);
@@ -537,6 +540,9 @@ function adOwnerLink(code) { return SHOP_LINK + '?c=' + encodeURIComponent(code 
 function adInviteText(a) {
   if (a.pageType === 'venue') {
     return 'أهلاً ' + a.shop + '،\nرابط إدارة الصالة:\n' + adOwnerLink(a.ownerCode) + '\nكود الدخول: ' + a.ownerCode + '\n\nرابط زبائن الصالة (علّقه أو QR):\n' + VENUE_LINK + '?a=' + encodeURIComponent(a.id || '') + '\nالزبون يختار طاولة ويطلب من قائمتك.';
+  }
+  if (a.pageType === 'stock') {
+    return 'أهلاً ' + a.shop + '،\nبرنامج المخازن:\n' + STOCK_LINK + '?c=' + encodeURIComponent(a.ownerCode || '') + '\nكود الدخول: ' + a.ownerCode + '\nافتح الرابط وادخل الكود حتى تسجّل مخازنك ومواد كل مخزن.';
   }
   if (a.pageType === 'debts') {
     return 'أهلاً ' + a.shop + '،\nدفتر ديوني:\n' + DEBTS_LINK + '?c=' + encodeURIComponent(a.ownerCode || '') + '\nكود الدخول: ' + a.ownerCode + '\nافتح الرابط وادخل الكود حتى تسجّل ديون زبائنك وتسديداتهم.';
@@ -554,6 +560,8 @@ function pvViews(a) {
   if (a.pageType === 'venue') {
     v.push({ t: 'صفحة الزبائن', u: 'venue.html?a=' + a.id + '&preview=1' });
     v.push({ t: 'إدارة الصالة', u: 'shop.html?pv=' + a.id });
+  } else if (a.pageType === 'stock') {
+    v.push({ t: 'المخازن', u: 'stock.html?pv=' + a.id });
   } else if (a.pageType === 'debts') {
     v.push({ t: 'دفتر الديون', u: 'debts.html?pv=' + a.id });
   } else {
@@ -615,7 +623,7 @@ function renderList() {
   if (L0.length) invHtml = '<div class="invite" style="margin-bottom:14px;border-color:var(--tea)"><h3>تحذير أمني</h3><p class="note">' + ar(L0.length) + ' إعلان كوده مكشوف للزبائن. اضغط لتأمينه (يتولد كود جديد لكل واحد).</p><div class="btns"><button class="btn" data-act="secure">أمّن الإعلانات القديمة</button></div></div>' + invHtml;
   var q = adQ.trim().toLowerCase();
   var shown = ads.filter(function (a) {
-    var pt = a.pageType === 'services' ? 'services' : (a.pageType === 'venue' ? 'venue' : (a.pageType === 'debts' ? 'debts' : 'sales'));
+    var pt = a.pageType === 'services' ? 'services' : (a.pageType === 'venue' ? 'venue' : (a.pageType === 'debts' ? 'debts' : (a.pageType === 'stock' ? 'stock' : 'sales')));
     if (adT && pt !== adT) return false;
     if (adS && status(a).k !== adS) return false;
     if (q && [a.shop, a.text, a.phone, a.ownerCode, adZones(a)].join(' ').toLowerCase().indexOf(q) < 0) return false;
@@ -625,7 +633,7 @@ function renderList() {
   if ($('adcnt')) $('adcnt').textContent = 'عرض ' + ar(shown.length) + ' من ' + ar(ads.length) + ' إعلان';
   $('list').innerHTML = invHtml + (shown.length ? '' : '<div class="empty"><strong>ماكو نتائج</strong><p>غيّر البحث أو الفلتر.</p></div>') + shown.map(function (a) {
     var st = status(a);
-    var ptl = a.pageType === 'services' ? 'خدمات' : (a.pageType === 'venue' ? 'صالة' : (a.pageType === 'debts' ? 'دفتر ديوني' : 'مبيعات'));
+    var ptl = a.pageType === 'services' ? 'خدمات' : (a.pageType === 'venue' ? 'صالة' : (a.pageType === 'debts' ? 'دفتر ديوني' : (a.pageType === 'stock' ? 'مخازن' : 'مبيعات')));
     var open = !!adOpen[a.id] || confirmId === a.id || (lastAdInvite && lastAdInvite.id === a.id);
     var head = '<div class="row" data-act="adtoggle" data-id="' + a.id + '" style="cursor:pointer;gap:8px"><div class="shop" style="flex:1;min-width:0;' + (open ? 'overflow-wrap:anywhere' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap') + '">' + esc(a.shop) + '</div><span class="pill">' + ptl + '</span><span class="pill ' + st.k + '">' + st.t + '</span><span style="color:var(--ink-2)">' + (open ? '▲' : '▼') + '</span></div>';
     if (!open) return '<div class="card' + (st.k === 'off' ? ' dim' : '') + '" style="padding-block:10px">' + head + '</div>';
@@ -637,8 +645,8 @@ function renderList() {
       '<div class="btns"><button class="btn-line" data-act="preview" data-id="' + a.id + '">معاينة</button><button class="btn-line" data-act="editad" data-id="' + a.id + '">عدّل</button>' +
       '<button class="btn-line" data-act="toggle" data-id="' + a.id + '">' + (a.active === false ? 'شغّل' : 'وقّف') + '</button>' +
       (a.ownerCode && !isSealed(a.id) ? '<button class="btn-line" data-act="adinvite" data-id="' + a.id + '">رابط المعلن</button>' : '') +
-      (a.ownerCode && !isSealed(a.id) ? '<button class="btn-line" data-act="debts" data-id="' + a.id + '">' + (a.debtsEnabled ? 'رابط الديون' : 'تفعيل الديون') + '</button>' : '') +
-      ((a.pageType === 'debts' || a.debtsEnabled) && a.ownerCode ? devBtns(a) : '') +
+      (a.ownerCode && !isSealed(a.id) && a.pageType !== 'stock' ? '<button class="btn-line" data-act="debts" data-id="' + a.id + '">' + (a.debtsEnabled ? 'رابط الديون' : 'تفعيل الديون') + '</button>' : '') +
+      ((a.pageType === 'debts' || a.pageType === 'stock' || a.debtsEnabled) && a.ownerCode ? devBtns(a) : '') +
       (confirmId === a.id
         ? '<button class="btn-line danger" data-act="del" data-id="' + a.id + '">تأكيد الحذف</button><button class="btn-line" data-act="cancel">لا</button>'
         : '<button class="btn-line" data-act="ask" data-id="' + a.id + '">احذف</button>') + '</div></div>';
@@ -742,7 +750,7 @@ function fillAdForm(a) {
   $('shop').value = a.shop || '';
   $('text').value = a.text || '';
   $('phone').value = a.phone || '';
-  if ($('ptype')) $('ptype').value = (a.pageType === 'services' || a.pageType === 'venue' || a.pageType === 'debts') ? a.pageType : 'sales';
+  if ($('ptype')) $('ptype').value = (a.pageType === 'services' || a.pageType === 'venue' || a.pageType === 'debts' || a.pageType === 'stock') ? a.pageType : 'sales';
   $('start').value = a.start || off(0);
   $('end').value = a.end || off(14);
   var zs = a.zones || [];
@@ -760,7 +768,7 @@ $('form').addEventListener('submit', function (e) {
   var shop = $('shop').value.trim(), text = $('text').value.trim(), phone = $('phone').value.trim().replace(/[\s-]/g, '');
   var st = $('start').value, en = $('end').value;
   var pageType = ($('ptype') && $('ptype').value) || 'sales';
-  if (pageType !== 'services' && pageType !== 'venue' && pageType !== 'debts') pageType = 'sales';
+  if (pageType !== 'services' && pageType !== 'venue' && pageType !== 'debts' && pageType !== 'stock') pageType = 'sales';
   var err = '';
   if (!shop) err = 'اكتب اسم المحل.';
   else if (!text) err = 'اكتب نص الإعلان.';
@@ -784,12 +792,12 @@ $('form').addEventListener('submit', function (e) {
     batch.set(aref, {
       shop: shop, text: text, phone: phone, zones: zs, start: st, end: en, pageType: pageType,
       active: true, views: 0, clicks: 0, createdAt: Date.now(),
-      currency: (pageType === 'services' ? 'none' : 'iqd'), items: [],
+      currency: (pageType === 'services' ? 'none' : (pageType === 'stock' ? 'usd' : 'iqd')), items: [],
       tableCount: pageType === 'venue' ? 10 : 0,
-      debtsEnabled: pageType === 'debts'
+      debtsEnabled: pageType === 'debts', stockEnabled: pageType === 'stock'
     });
     var apd = { code: code, createdAt: Date.now() };
-    if (pageType === 'debts') { apd.devices = 1; apd.uid = ''; apd.uid2 = ''; }
+    if (pageType === 'debts' || pageType === 'stock') { apd.devices = 1; apd.uid = ''; apd.uid2 = ''; }
     batch.set(db.collection('adPrivate').doc(aref.id), apd);
     batch.set(db.collection('adCodes').doc(code), { aid: aref.id });
     batch.commit().then(function () {

@@ -750,7 +750,7 @@ function advLink() { return 'https://mosulonline.com/?ad=' + encodeURIComponent(
 function renderAdView() {
   var box = $('ad-view');
   if (!box) return;
-  var show = !!ad && adId && ad.pageType !== 'venue' && ad.pageType !== 'debts';
+  var show = !!ad && adId && ad.pageType !== 'venue' && ad.pageType !== 'debts' && ad.pageType !== 'stock';
   box.hidden = !show;
   if (!show) return;
   var t = dayKey(), st = '', cls = '';
